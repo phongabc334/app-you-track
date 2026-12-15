@@ -1,6 +1,6 @@
 {
   "name": "youtrack-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Ứng dụng (Windows/macOS) quản lý task YouTrack kèm nhắc nhở deadline",
   "main": "src/main.js",
   "scripts": {
@@ -22,7 +22,8 @@
     ],
     "win": {
       "icon": "assets/icon.png",
-      "signAndEditExecutable": false
+      "signAndEditExecutable": false,
+      "artifactName": "YouTrack-Desktop-Setup-${version}.${ext}"
     },
     "mac": {
       "icon": "assets/icon.png",
@@ -44,11 +45,22 @@
         }
       ],
       "identity": null,
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "artifactName": "YouTrack-Desktop-${version}-${arch}.${ext}"
     },
     "dmg": {
       "sign": false
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "phongabc334",
+        "repo": "app-you-track"
+      }
+    ]
   },
-  "author": "phongabc334"
+  "author": "phongabc334",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
 }

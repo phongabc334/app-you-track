@@ -1,5 +1,6 @@
 const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, shell, nativeImage, screen, dialog } = require('electron');
 const log = require('./logger');
+const updater = require('./updater');
 const path = require('path');
 const fs = require('fs');
 const store = require('./store');
@@ -261,6 +262,10 @@ ipcMain.handle('tasks:create', async (_e, data) => {
   }
   return cache;
 });
+ipcMain.handle('update:state', () => ({ ...updater.getState(), auto: updater.isAuto() }));
+ipcMain.handle('update:check', () => updater.check());
+ipcMain.handle('update:install', () => updater.install());
+ipcMain.handle('update:download', () => updater.openDownload());
 ipcMain.handle('log:info', () => ({ enabled: log.isEnabled(), dir: log.dir(), files: log.files().length, bytes: log.size() }));
 ipcMain.handle('log:export', async () => {
   const r = await dialog.showSaveDialog(win, { title: 'Lưu file log', defaultPath: `youtrack-desktop-log-${new Date().toLocaleDateString('sv-SE')}.txt`, filters: [{ name: 'Log', extensions: ['txt', 'log'] }] });
@@ -299,6 +304,11 @@ app.whenReady().then(async () => {
   process.on('unhandledRejection', e => log.error('main', 'unhandledRejection: ' + (e?.stack || e)));
   seen = loadJson('seen.json', null);
   createWindow();
+  updater.init({
+    sendState: s => win && !win.isDestroyed() && win.webContents.send('update:state', s),
+    beforeInstall: () => { quitting = true; },
+    getCfg: () => cfg,
+  });
   tray = new Tray(icon().resize({ width: 16, height: 16 }));
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Mở YouTrack Desktop', click: showWindow },

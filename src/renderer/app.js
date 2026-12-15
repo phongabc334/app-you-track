@@ -537,7 +537,7 @@ const map = {
 const checks = {
   notifyNoTask: '#s-nonotask', notifyDue: '#s-notifydue', autoStart: '#s-auto', popupAlerts: '#s-popup', notifyEvents: '#s-events', notifyNewTask: '#s-newtask', notifyBug: '#s-bug', notifyReopen: '#s-reopen',
   notifyDueChange: '#s-duechg', notifyComment: '#s-comment', eventsOnlyWorkHours: '#s-evwh',
-  notifyBriefing: '#s-brief', notifyStale: '#s-stale', debugLog: '#s-debuglog',
+  notifyBriefing: '#s-brief', notifyStale: '#s-stale', debugLog: '#s-debuglog', autoUpdate: '#s-autoupdate',
 };
 
 function renderLeave() {
@@ -624,3 +624,29 @@ $$('nav button').forEach(b => b.addEventListener('click', () => b.dataset.tab ==
 // lỗi JavaScript trong giao diện cũng ghi vào log
 window.addEventListener('error', e => api.logClient('error', 'JS error: ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
 window.addEventListener('unhandledrejection', e => api.logClient('error', 'Promise lỗi: ' + (e.reason?.message || e.reason)));
+
+// ---------- Cập nhật ----------
+function showUpdate(s) {
+  const bar = $('#update-bar'), btn = $('#update-btn'), txt = $('#update-text');
+  const info = {
+    idle: '', checking: 'Đang kiểm tra bản mới…', uptodate: 'Bạn đang dùng bản mới nhất (' + s.current + ').',
+    available: 'Có bản mới ' + s.version + ' (đang dùng ' + s.current + ').', downloading: 'Đang tải bản ' + s.version + '… ' + (s.percent || 0) + '%',
+    ready: 'Đã tải xong bản ' + s.version + '.', error: 'Không kiểm tra được cập nhật: ' + (s.error || ''),
+  }[s.status] || '';
+  $('#upd-info').textContent = info;
+  const show = ['available', 'downloading', 'ready'].includes(s.status) && $('#update-bar').dataset.hide !== s.version + s.status;
+  bar.hidden = !show;
+  btn.hidden = s.status === 'downloading';
+  txt.textContent = info;
+  if (s.status === 'ready') { btn.textContent = 'Khởi động lại để cập nhật'; btn.onclick = () => api.updateInstall(); }
+  if (s.status === 'available') { btn.textContent = 'Tải bản mới'; btn.onclick = () => api.updateDownload(); }
+  $('#update-later').onclick = () => { bar.dataset.hide = s.version + s.status; bar.hidden = true; };
+}
+api.onUpdate(showUpdate);
+api.updateState().then(s => {
+  showUpdate(s);
+  $('#upd-help').textContent = s.auto
+    ? 'Bản mới được tải ngầm; bạn chỉ cần bấm "Khởi động lại để cập nhật". Đang dùng phiên bản ' + s.current + '.'
+    : 'Trên hệ điều hành này app chưa tự cài được bản mới (app chưa ký số): app báo khi có bản mới và mở trang tải. Đang dùng phiên bản ' + s.current + '.';
+});
+$('#upd-check').onclick = () => api.updateCheck();

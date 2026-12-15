@@ -122,3 +122,6 @@ input.w2 { width:140px; }
 .chip { border:1px solid var(--bd); background:#fff; border-radius:12px; padding:0 8px; cursor:pointer; }
 .chip.mine { background:#e0e7ff; border-color:#6366f1; }
 #d-comment-form .actions { margin-top:6px; }
+
+#update-bar { display:flex; align-items:center; gap:10px; padding:6px 20px; background:#eff6ff; border-bottom:1px solid #bfdbfe; color:#1e3a8a; }
+#update-bar #update-text { flex:1; }

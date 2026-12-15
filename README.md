@@ -21,6 +21,12 @@
 - Thông báo ngay khi được giao việc/bug mới, việc bị mở lại, đổi hạn, comment, @mention (cập nhật tức thì qua SSE như bản web).
 - Chạy dưới khay hệ thống, tự khởi động cùng máy.
 
+## Cập nhật
+
+- **Windows:** app tự kiểm tra bản mới, tải ngầm; bạn chỉ cần bấm **Khởi động lại để cập nhật**.
+- **macOS:** app báo khi có bản mới và mở trang tải (app chưa ký số nên chưa tự cài được).
+- Có thể bấm **Kiểm tra cập nhật ngay** trong Cài đặt.
+
 ## Cài đặt & kết nối
 
 1. Cài app, mở **Cài đặt**.

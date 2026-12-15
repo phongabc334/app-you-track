@@ -31,6 +31,8 @@ jobs:
             dist/*.dmg
             dist/*.zip
             dist/*.exe
+            dist/*.blockmap
+            dist/latest*.yml
   release:
     # Chỉ tạo Release khi đẩy tag (vd: v1.0.0); chạy tay thì chỉ có artifacts.
     if: startsWith(github.ref, 'refs/tags/v')
@@ -51,7 +53,7 @@ jobs:
           cat > notes.md <<'NOTES'
           ## Tải về
           - **Windows**: `YouTrack Desktop Setup *.exe`
-          - **macOS** Apple Silicon: `*-arm64.dmg` · Intel: `*.dmg` còn lại (hoặc `.zip`)
+          - **macOS** Apple Silicon: `*-arm64.dmg` · Intel: `*-x64.dmg` · `*.dmg` còn lại (hoặc `.zip`)
 
           Bản chưa ký số: Windows SmartScreen chọn *More info → Run anyway*; macOS bấm chuột phải vào app → Open.
           NOTES

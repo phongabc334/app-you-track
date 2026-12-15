@@ -18,6 +18,7 @@
     <span id="status"></span>
     <button id="refresh" title="Làm mới">⟳</button>
   </header>
+  <div id="update-bar" hidden><span id="update-text"></span><button id="update-btn" class="primary"></button><button id="update-later" title="Ẩn">✕</button></div>
 
   <div id="banner" hidden></div>
 
@@ -107,6 +108,11 @@
         <small>Đã báo Trưởng nhóm thì thêm vào đây: trong những ngày này app không nhắc “Không có việc” và các cảnh báo khác.</small>
         <div class="actions"><input id="lv-from" type="date"> → <input id="lv-to" type="date"><button type="button" id="lv-add">Thêm</button></div>
         <ul id="lv-list" class="plainlist"></ul>
+
+        <h3>Cập nhật ứng dụng</h3>
+        <label class="row"><input id="s-autoupdate" type="checkbox"> Tự kiểm tra bản mới (khi mở app và mỗi 4 giờ)</label>
+        <div class="actions"><button type="button" id="upd-check">Kiểm tra cập nhật ngay</button><span id="upd-info"></span></div>
+        <small id="upd-help"></small>
 
         <h3>Nhật ký (log) để dò lỗi</h3>
         <label class="row"><input id="s-debuglog" type="checkbox"> Ghi log chi tiết: các bước thực hiện theo thứ tự, request/response gửi tới YouTrack (token được giấu). Bật khi cần dò lỗi, nhớ bấm Lưu.</label>
