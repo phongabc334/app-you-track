@@ -164,6 +164,18 @@ class YouTrack {
       });
       list = (issues[0]?.customFields || []).map(c => c.projectCustomField).filter(Boolean);
     }
+    if (!list.length) { // dự án chưa có task nào để lấy mẫu: lấy field từ draft tạm (cách web làm), kèm giá trị mặc định do workflow đặt
+      const d = await this.req('/users/me/drafts', {
+        method: 'POST', body: { project: { id: projectId } },
+        query: { fields: 'id,customFields(value(name,login),projectCustomField(' + PCF + '))' },
+      });
+      try {
+        list = (d.customFields || []).filter(c => c.projectCustomField).map(c => {
+          const v = [].concat(c.value ?? []).filter(Boolean);
+          return { ...c.projectCustomField, defaultValues: v.length ? v : c.projectCustomField.defaultValues };
+        });
+      } finally { if (d?.id) await this.req('/issues/' + d.id, { method: 'DELETE' }).catch(() => {}); }
+    }
     const out = [];
     for (const f of list) {
       const ft = f.field?.fieldType?.id || '';
@@ -226,6 +238,15 @@ class YouTrack {
     else log.info('createTask', 'Hoàn tất ' + issue.idReadable);
     if (problems.length) throw new Error(`Đã tạo ${issue.idReadable} nhưng ${problems.join('; ')}`);
     return issue;
+  }
+
+  // Mô tả mẫu của dự án: giống web, tạo một draft rỗng (workflow của công ty tự điền mô tả/field mặc định), đọc rồi xóa draft đó.
+  async draftTemplate(projectId) {
+    const d = await this.req('/users/me/drafts', {
+      method: 'POST', query: { fields: 'id,description' }, body: { project: { id: projectId } },
+    });
+    try { return d.description || ''; }
+    finally { if (d?.id) await this.req('/issues/' + d.id, { method: 'DELETE' }).catch(e => log.error('draft', 'Không xóa được draft tạm ' + d.id + ': ' + e.message)); }
   }
 
   // Đặt/xóa hạn bằng cách ghi thẳng custom field qua REST. Field kiểu 'date' lưu 00:00 UTC; kiểu 'date and time' lưu giờ làm việc cuối ngày.

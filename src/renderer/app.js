@@ -300,6 +300,7 @@ const HELP = {
   'người gây lỗi': 'PM/Trưởng nhóm điền sau khi phân tích nguyên nhân (chỉ với Bug).',
   'qa phụ trách': 'QA điền với Bug.', 'mức độ lỗi': 'QA điền với Bug.', 'môi trường lỗi': 'QA điền với Bug: Production hoặc Kiểm thử.',
 };
+let projTemplate = '', autoDesc = ''; // mô tả mẫu của dự án (lấy từ draft của YouTrack) và đoạn đang được app tự điền
 const BUG_TEMPLATE = 'Các bước tái hiện:\n\n1. …\n2. …\n\nKết quả thực tế:\n\n…\n\nKết quả mong muốn:\n\n…\n\n(Kèm ảnh/video nếu có)';
 
 async function loadProjects() {
@@ -390,6 +391,14 @@ $('#n-attach').onclick = () => $('#n-files').click();
 $('#n-files').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
 const descEd = Ed.createEditor($('#n-desc-box'), { placeholder: 'Yêu cầu, tài liệu liên quan… Có thể kéo thả hoặc dán (Ctrl+V) ảnh/file vào đây', onFiles: addFiles });
 
+// Điền mô tả mẫu nếu ô mô tả đang trống hoặc vẫn là đoạn app điền trước đó (người dùng chưa sửa gì)
+function setAutoDesc(text) {
+  const cur = descEd.getMarkdown().trim();
+  if (cur && cur !== autoDesc.trim()) return;
+  descEd.setMarkdown(text);
+  autoDesc = descEd.getMarkdown(); // dạng đã chuẩn hóa, để so sánh đúng với nội dung người dùng chưa sửa
+}
+
 // Gợi ý theo Loại việc / dự án (Bug, việc cha, GAME)
 function refreshHint() {
   const tp = ctl('Loại việc'), type = tp ? tp.value : '', lines = [];
@@ -397,8 +406,8 @@ function refreshHint() {
   if (est && est.nodeType === 3) est.nodeValue = 'Estimation' + (type === 'Bug' || $('#n-isparent').checked ? '' : ' *');
   if (type === 'Bug') {
     lines.push('Báo lỗi: mô tả ghi đủ các bước tái hiện, kết quả thực tế, kết quả mong muốn, kèm ảnh hoặc video. Điền Mức độ lỗi, Môi trường lỗi, QA phụ trách (QA điền); Estimation không bắt buộc; Người gây lỗi do PM/Trưởng nhóm điền sau. Tạo trong đúng dự án của sản phẩm bị lỗi.');
-    if (descEd.isEmpty()) descEd.setMarkdown(BUG_TEMPLATE);
-  }
+    setAutoDesc(BUG_TEMPLATE);
+  } else setAutoDesc(projTemplate);
   if ($('#n-isparent').checked) lines.push('Việc cha: Loại việc nên là Feature, Hạn là hạn tổng, để trống Estimation. Sau đó tạo các việc con (mỗi việc tối đa 6 giờ, hạn không sau hạn việc cha). Việc cha đã có việc con thì không tính KI.');
   if (projShort() === 'GAME') lines.push('Dự án GAME: mỗi việc phải chọn đúng một Game và đúng một Thị trường.');
   showHint(lines.join('\n'));
@@ -412,6 +421,8 @@ async function loadFields() {
     const [fields, me] = await Promise.all([api.projectFields($('#n-project').value), api.getMe().catch(() => null)]);
     newMe = me;
     projFields = fields;
+    projTemplate = '';
+    api.projectTemplate($('#n-project').value).then(t => { projTemplate = t || ''; refreshHint(); }).catch(() => {}); // mô tả mẫu như web, tải song song
     box.replaceChildren(...fields.map((f, i) => (HIDE_FIELDS.includes(norm(f.name)) ? null : fieldEl(f, i))).filter(Boolean));
     const tp = ctl('Loại việc');
     if (tp) tp.onchange = refreshHint;

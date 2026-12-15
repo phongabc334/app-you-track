@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('api', {
   removeReaction: call('comment:unreact'),
   listProjects: call('projects:list'),
   projectFields: call('projects:fields'),
+  projectTemplate: call('projects:template'),
   getMe: call('me:get'),
   logInfo: call('log:info'),
   logExport: call('log:export'),
