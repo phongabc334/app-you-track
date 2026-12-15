@@ -48,7 +48,7 @@ jobs:
           ls -la release
           cat > notes.md <<'NOTES'
           ## Tải về
-          - **Windows**: `YouTrack Desktop Setup *.exe`
+          - **Windows**: `YouTrack-Desktop-Setup-*.exe`
 
           Bản chưa ký số: Windows SmartScreen chọn *More info → Run anyway*.
           NOTES
