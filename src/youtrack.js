@@ -1,0 +1,284 @@
+// Client tối giản cho YouTrack REST API (xác thực bằng permanent token).
+const ISSUE_FIELDS =
+  'id,idReadable,summary,created,updated,resolved,reporter(login,fullName),project(id,shortName,name),' +
+  'customFields($type,name,value($type,name,login,fullName,presentation,minutes)),' +
+  'comments(created,author(login)),links(direction,linkType(name),issues(id))';
+
+class YouTrack {
+  constructor({ baseUrl, token, dueField = 'Due Date', stateField = 'State', dueTime = '17:30' }) {
+    this.dueTime = dueTime;
+    this.baseUrl = (baseUrl || '').trim().replace(/\/+$/, '');
+    this.token = token;
+    this.dueField = dueField;
+    this.stateField = stateField;
+  }
+
+  async req(path, { method = 'GET', body, query, form } = {}) {
+    if (!this.baseUrl || !this.token) throw new Error('Chưa cấu hình URL hoặc token YouTrack.');
+    const qs = query ? '?' + new URLSearchParams(query) : '';
+    const res = await fetch(`${this.baseUrl}/api${path}${qs}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        Accept: 'application/json',
+        ...(form ? {} : { 'Content-Type': 'application/json' }), // multipart: để fetch tự đặt boundary
+      },
+      body: form || (body ? JSON.stringify(body) : undefined),
+      signal: AbortSignal.timeout(form ? 180000 : 20000),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      let msg = text;
+      try { msg = JSON.parse(text).error_description || JSON.parse(text).error || text; } catch {}
+      throw new Error(`YouTrack ${res.status}: ${String(msg).slice(0, 300)}`);
+    }
+    const text = await res.text();
+    return text ? JSON.parse(text) : null; // một số API trả body rỗng
+  }
+
+  me() {
+    return this.req('/users/me', { query: { fields: 'id,login,fullName' } });
+  }
+
+  projects() {
+    return this.req('/admin/projects', { query: { fields: 'id,name,shortName', $top: 200 } });
+  }
+
+  normalize(i) {
+    const cf = n => (i.customFields || []).find(f => f.name === n)?.value;
+    const label = v => (v && typeof v === 'object' ? v.name || v.fullName || v.login || v.presentation : v);
+    const due = cf(this.dueField);
+    const est = cf('Estimation');
+    const last = (i.comments || []).reduce((a, c) => (!a || c.created > a.at ? { at: c.created, login: c.author?.login } : a), null);
+    return {
+      id: i.id,
+      key: i.idReadable,
+      summary: i.summary,
+      project: i.project?.shortName || '',
+      projectName: i.project?.name || '',
+      state: label((i.customFields || []).find(f => f.$type === 'StateIssueCustomField')?.value ?? cf(this.stateField)) || '',
+      priority: label(cf('Priority')) || '',
+      type: label(cf('Loại việc')) || '',
+      estMin: est && typeof est === 'object' && est.minutes != null ? est.minutes : null,
+      hasChildren: (i.links || []).some(l => l.direction === 'OUTWARD' && /subtask|parent/i.test(l.linkType?.name || '') && l.issues?.length > 0),
+      due: typeof due === 'number' ? due : null,
+      created: i.created,
+      updated: i.updated,
+      resolved: i.resolved || null,
+      reporter: i.reporter?.fullName || i.reporter?.login || '',
+      reporterLogin: i.reporter?.login || '',
+      severity: label(cf('Mức độ lỗi')) || '',
+      env: label(cf('Môi trường lỗi')) || '',
+      reopen: typeof cf('Số lần mở lại') === 'number' ? cf('Số lần mở lại') : 0,
+      lastComment: last,
+      url: `${this.baseUrl}/issue/${i.idReadable}`,
+    };
+  }
+
+  // Truy vấn tùy ý theo cú pháp tìm kiếm của YouTrack
+  async queryTasks(query) {
+    const items = await this.req('/issues', { query: { query, fields: ISSUE_FIELDS, $top: 200 } });
+    return items.map(i => this.normalize(i));
+  }
+
+  myTasks() {
+    return this.queryTasks('for: me #Unresolved');
+  }
+
+  // Các bundle State: [{name, resolved}] (cần quyền đọc cấu hình custom field)
+  async stateValues() {
+    const bundles = await this.req('/admin/customFieldSettings/bundles/state', { query: { fields: 'values(name,isResolved)', $top: 100 } });
+    const map = new Map();
+    for (const b of bundles) for (const v of b.values || []) map.set(v.name, map.get(v.name) || !!v.isResolved);
+    return [...map].map(([name, resolved]) => ({ name, resolved }));
+  }
+
+  async states() {
+    return (await this.stateValues()).map(v => v.name);
+  }
+
+  // Đánh dấu hoàn thành: dùng state chỉ định, nếu trống thì tự chọn state "đã giải quyết" (Done/Fixed/Closed…)
+  async complete(issueId, preferred) {
+    let target = (preferred || '').trim();
+    if (!target) {
+      const done = (await this.stateValues()).filter(v => v.resolved).map(v => v.name);
+      target = ['Done', 'Fixed', 'Verified', 'Closed', 'Completed'].find(n => done.includes(n)) || done[0];
+      if (!target) throw new Error('Không tự xác định được trạng thái hoàn thành. Hãy nhập trong Cài đặt.');
+    }
+    return this.setState(issueId, target);
+  }
+
+  // Danh sách field kiểu ngày / ngày-giờ trong YouTrack (để gợi ý tên field hạn chót)
+  async dateFields() {
+    const f = await this.req('/admin/customFieldSettings/customFields', { query: { fields: 'name,fieldType(id)', $top: 200 } });
+    return f.filter(x => ['date', 'date and time'].includes(x.fieldType?.id)).map(x => x.name);
+  }
+
+  command(issueId, query) {
+    return this.req('/commands', { method: 'POST', body: { query, issues: [{ id: issueId }] } });
+  }
+
+  async customFieldInfo(issueId) {
+    const i = await this.req(`/issues/${issueId}`, { query: { fields: 'customFields($type,name)' } });
+    return i.customFields || [];
+  }
+
+  // Tên field State có thể khác nhau (vd. "Trạng thái") nên dò theo kiểu field. Ghi thẳng qua REST (lệnh theo tên field
+  // dễ lỗi cú pháp với tên có dấu); nếu REST bị từ chối thì thử lệnh chỉ gồm giá trị.
+  async setState(issueId, state) {
+    const f = (await this.customFieldInfo(issueId)).find(c => c.$type === 'StateIssueCustomField');
+    try {
+      await this.req(`/issues/${issueId}`, {
+        method: 'POST', query: { fields: 'id' },
+        body: { customFields: [{ name: f?.name || this.stateField, $type: 'StateIssueCustomField', value: { name: state } }] },
+      });
+    } catch (e) {
+      await this.command(issueId, `{${state}}`).catch(() => { throw e; });
+    }
+  }
+
+  // Task đã tạo thì không rollback: nếu bước giao việc/đặt hạn lỗi, báo rõ mã task đã tạo.
+  // Các custom field của dự án (giống form tạo task trên web): kiểu, danh sách giá trị, mặc định, bắt buộc hay không.
+  // Ưu tiên API quản trị dự án; nếu tài khoản không có quyền (trả về rỗng) thì suy ra từ một task mẫu của dự án.
+  async projectFields(projectId) {
+    const PCF = 'canBeEmpty,defaultValues(name,login),field(name,fieldType(id)),bundle(values(name),aggregatedUsers(login,fullName))';
+    let list = await this.req(`/admin/projects/${projectId}/customFields`, { query: { fields: 'ordinal,' + PCF, $top: 100 } }).catch(() => []);
+    list = list.sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
+    if (!list.length) {
+      const p = await this.req(`/admin/projects/${projectId}`, { query: { fields: 'shortName' } });
+      const issues = await this.req('/issues', {
+        query: { query: 'project: {' + p.shortName + '}', fields: 'customFields(projectCustomField(' + PCF + '))', $top: 1 },
+      });
+      list = (issues[0]?.customFields || []).map(c => c.projectCustomField).filter(Boolean);
+    }
+    const out = [];
+    for (const f of list) {
+      const ft = f.field?.fieldType?.id || '';
+      const base = ft.replace(/\[.\]$/, ''), multi = ft.endsWith('[*]');
+      let kind;
+      if (['enum', 'state', 'ownedField'].includes(base)) kind = 'select';
+      else if (base === 'user') kind = 'user';
+      else if (base === 'date') kind = 'date';
+      else if (base === 'date and time') kind = 'datetime';
+      else if (['integer', 'float'].includes(base)) kind = 'number';
+      else if (['period', 'string', 'text'].includes(base)) kind = base;
+      else continue; // version/build/group… chưa hỗ trợ
+      const options = kind === 'user'
+        ? (f.bundle?.aggregatedUsers || []).map(u => ({ value: u.login, label: `${u.fullName} (${u.login})` }))
+        : (f.bundle?.values || []).map(v => ({ value: v.name, label: v.name }));
+      const defaults = (f.defaultValues || []).map(v => v.login || v.name).filter(Boolean);
+      out.push({ name: f.field.name, ft, kind, multi, required: f.canBeEmpty === false, options, defaults });
+    }
+    return out;
+  }
+
+  // Chuyển giá trị nhập ở form sang cấu trúc custom field của REST API
+  buildField({ name, ft, value }) {
+    const base = ft.replace(/\[.\]$/, ''), multi = ft.endsWith('[*]');
+    const pick = v => (base === 'user' ? { login: v } : { name: v });
+    if (base === 'state') return { name, $type: 'StateIssueCustomField', value: pick(value) };
+    if (['enum', 'ownedField', 'user'].includes(base)) {
+      const T = { enum: 'Enum', ownedField: 'Owned', user: 'User' }[base];
+      return { name, $type: `${multi ? 'Multi' : 'Single'}${T}IssueCustomField`, value: multi ? [].concat(value).map(pick) : pick(value) };
+    }
+    if (base === 'period') return { name, $type: 'PeriodIssueCustomField', value: { presentation: String(value) } };
+    if (base === 'text') return { name, $type: 'TextIssueCustomField', value: { text: String(value) } };
+    return { name, $type: 'SimpleIssueCustomField', value }; // date, date and time, integer, float, string
+  }
+
+  // Đính kèm file vào task (multipart/form-data)
+  uploadAttachment(issueId, { name, type, data }) {
+    const form = new FormData();
+    form.append('file', new Blob([data], { type: type || 'application/octet-stream' }), name);
+    return this.req(`/issues/${issueId}/attachments`, { method: 'POST', query: { fields: 'id,name' }, form });
+  }
+
+  async createTask({ projectId, summary, description, fields = [], assignMe = false, parentKey = '', files = [] }) {
+    const customFields = fields.filter(f => f.value != null && f.value !== '' && !(Array.isArray(f.value) && !f.value.length)).map(f => this.buildField(f));
+    const issue = await this.req('/issues', {
+      method: 'POST',
+      query: { fields: 'id,idReadable' },
+      body: { project: { id: projectId }, summary, description: description || '', customFields },
+    });
+    // Task đã tạo thì không rollback: các bước sau lỗi thì gom lại và báo rõ mã task đã tạo
+    const problems = [];
+    if (assignMe) try { await this.command(issue.id, 'for me'); } catch (e) { problems.push(`chưa giao được cho bạn (${e.message})`); }
+    if (parentKey) try { await this.command(issue.id, 'subtask of ' + parentKey); } catch (e) { problems.push(`chưa gắn được vào việc cha ${parentKey} (${e.message})`); }
+    for (const f of files) try { await this.uploadAttachment(issue.id, f); } catch (e) { problems.push(`chưa tải lên được file "${f.name}" (${e.message})`); }
+    if (problems.length) throw new Error(`Đã tạo ${issue.idReadable} nhưng ${problems.join('; ')}`);
+    return issue;
+  }
+
+  // Đặt/xóa hạn bằng cách ghi thẳng custom field qua REST. Field kiểu 'date' lưu 00:00 UTC; kiểu 'date and time' lưu giờ làm việc cuối ngày.
+  // Nếu REST bị từ chối thì thử lại bằng lệnh (tên field có dấu cách bắt buộc đặt trong {}).
+  async setDue(issueId, dateStr) {
+    const info = (await this.customFieldInfo(issueId)).find(c => c.name === this.dueField);
+    if (!info) throw new Error(`task không có field "${this.dueField}" — hãy nhập đúng tên field hạn chót trong Cài đặt`);
+    let value = null;
+    if (typeof dateStr === 'number') { // mốc thời gian cụ thể (ms)
+      const d = new Date(dateStr);
+      value = info.$type === 'DateIssueCustomField' ? Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) : dateStr;
+    } else if (dateStr) {
+      if (info.$type === 'DateIssueCustomField') value = Date.parse(dateStr + 'T00:00:00Z');
+      else {
+        const [y, m, d] = dateStr.split('-').map(Number), [h, mi] = this.dueTime.split(':').map(Number);
+        value = new Date(y, m - 1, d, h, mi).getTime();
+      }
+    }
+    try {
+      await this.req(`/issues/${issueId}`, {
+        method: 'POST', query: { fields: 'id' },
+        body: { customFields: [{ name: this.dueField, $type: info.$type, value }] },
+      });
+    } catch (e) {
+      await this.command(issueId, typeof dateStr === 'string' ? `{${this.dueField}} ${dateStr}` : `remove {${this.dueField}}`).catch(() => { throw e; });
+    }
+  }
+
+  detail(id) {
+    return this.req(`/issues/${id}`, {
+      query: {
+        fields:
+          'id,idReadable,summary,description,created,updated,reporter(fullName),project(name),' +
+          'customFields(name,value(name,fullName,login,presentation,minutes)),' +
+          'comments(id,text,created,updated,deleted,author(fullName,login),reactions(id,reaction,author(login,fullName))),' +
+          'links(direction,linkType(name,sourceToTarget,targetToSource),issues(idReadable,summary,resolved))',
+      },
+    });
+  }
+
+  addComment(id, text) {
+    return this.req(`/issues/${id}/comments`, { method: 'POST', query: { fields: 'id' }, body: { text } });
+  }
+
+  updateComment(id, cid, text) {
+    return this.req(`/issues/${id}/comments/${cid}`, { method: 'POST', query: { fields: 'id' }, body: { text } });
+  }
+
+  async deleteComment(id, cid) {
+    try { return await this.req(`/issues/${id}/comments/${cid}`, { method: 'DELETE' }); }
+    catch (e) {
+      // Một số tài khoản không có quyền DELETE nhưng vẫn được "xóa mềm" (deleted=true) như giao diện web
+      try { return await this.req(`/issues/${id}/comments/${cid}`, { method: 'POST', query: { fields: 'id,deleted' }, body: { deleted: true } }); }
+      catch { throw e; }
+    }
+  }
+
+  addReaction(id, cid, reaction) {
+    return this.req(`/issues/${id}/comments/${cid}/reactions`, { method: 'POST', query: { fields: 'id,reaction' }, body: { reaction } });
+  }
+
+  removeReaction(id, cid, rid) {
+    return this.req(`/issues/${id}/comments/${cid}/reactions/${rid}`, { method: 'DELETE' });
+  }
+}
+
+// Field kiểu date lưu mốc 00:00 UTC -> hạn chót = cuối ngày đó theo giờ máy.
+// Field kiểu date-time (có giờ) -> hạn chót chính là thời điểm đó.
+function deadlineOf(dueMs) {
+  if (dueMs % 864e5 !== 0) return dueMs;
+  const d = new Date(dueMs);
+  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59).getTime();
+}
+
+module.exports = { YouTrack, deadlineOf };

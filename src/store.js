@@ -1,0 +1,76 @@
+// Lưu cấu hình vào userData/config.json; token được mã hóa bằng DPAPI (safeStorage) của Windows.
+const { app, safeStorage } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+const DEFAULTS = {
+  baseUrl: '',
+  tokenEnc: '',
+  dueField: 'Due Date',
+  doneState: '', // trống = tự chọn state 'đã giải quyết'
+  checkMinutes: 15,
+  workStart: '09:00',
+  workEnd: '18:00',
+  warnHours: 24,
+  remindMinutes: 120,
+  notifyNoTask: true,
+  notifyDue: true,
+  autoStart: false,
+  v2: false,
+  stateField: 'State',
+  popupAlerts: true,
+  snoozeMinutes: 30,
+  notifyEvents: true, // bật/tắt toàn bộ nhóm thông báo sự kiện bên dưới
+  notifyNewTask: true, // được giao việc mới
+  notifyBug: true, // có bug mới được giao (Tester log bug)
+  notifyReopen: true, // việc bị mở lại (Reopened)
+  notifyDueChange: true, // hạn bị người khác đổi
+  notifyComment: true, // comment mới / được @mention
+  eventsOnlyWorkHours: true, // sự kiện xảy ra ngoài giờ làm việc thì gom lại, báo vào đầu giờ làm việc kế tiếp
+  notifyBriefing: true,
+  summaryTime: '17:00',
+  notifyStale: false,
+  // Quy định Bộ phận Kỹ thuật
+  kiTypes: 'Task, Feature, User Story, Bug',
+  holdStates: 'On Hold',
+  checkTimes: '09:00, 14:00',
+  preCheckMinutes: 45,
+  warnWorkHours: 8,
+  leave: [],
+  staleDays: 2,
+  inProgressStates: 'In Progress',
+  savedQueries: [],
+};
+
+const file = () => path.join(app.getPath('userData'), 'config.json');
+
+function load() {
+  try {
+    const c = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file(), 'utf8')) };
+    if (c.summaryTime > '17:15') c.summaryTime = '17:00'; // giờ làm việc kết thúc 17h30
+    if (!c.v2) { c.v2 = true; c.checkMinutes = Math.min(c.checkMinutes, 5); } // kiểm tra sự kiện (bug mới, việc mới…) mỗi 5 phút
+    return c;
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+function save(cfg) {
+  fs.mkdirSync(path.dirname(file()), { recursive: true });
+  fs.writeFileSync(file(), JSON.stringify(cfg, null, 2));
+}
+
+function getToken(cfg) {
+  if (!cfg.tokenEnc) return '';
+  try {
+    return safeStorage.decryptString(Buffer.from(cfg.tokenEnc, 'base64'));
+  } catch {
+    return '';
+  }
+}
+
+function setToken(cfg, token) {
+  cfg.tokenEnc = token ? safeStorage.encryptString(token).toString('base64') : '';
+}
+
+module.exports = { DEFAULTS, load, save, getToken, setToken };

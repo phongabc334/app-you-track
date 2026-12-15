@@ -1,0 +1,4 @@
+node_modules/
+dist/
+scripts/e2e/*.png
+.claude/

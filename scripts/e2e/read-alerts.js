@@ -1,0 +1,1 @@
+module.exports = async ({ ev, sleep }) => { for (let i=0;i<30;i++){ const n=await ev(`[...document.querySelectorAll('.card .title')].some(t=>/bug mới/.test(t.textContent))`); if(n) break; await sleep(5000);} console.log(await ev(`[...document.querySelectorAll('.card')].map(c=>c.querySelector('.title').textContent+' :: '+c.querySelector('.body').textContent).join('\\n')`)); };

@@ -1,0 +1,275 @@
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, shell, nativeImage, screen } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const store = require('./store');
+const { YouTrack, deadlineOf } = require('./youtrack');
+const { evaluate, diffEvents } = require('./notifier');
+const R = require('./rules');
+
+app.setAppUserModelId('com.company.youtrack-desktop');
+if (!app.requestSingleInstanceLock()) app.quit();
+
+let win, tray, timerHandle, quitting = false;
+let cfg, me = null, statesCache = null, dueChecked = false;
+let cache = { tasks: [], error: null, at: null };
+const memo = new Map();
+const icon = () => nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'icon.png'));
+
+// ---- lưu trạng thái nhỏ trong userData ----
+const userFile = n => path.join(app.getPath('userData'), n);
+const loadJson = (n, d) => { try { return JSON.parse(fs.readFileSync(userFile(n), 'utf8')); } catch { return d; } };
+const saveJson = (n, v) => { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(userFile(n), JSON.stringify(v)); };
+const POLL_MS = 30e3;
+const { Live } = require('./live');
+let live = null;
+let pendingEvents = []; // sự kiện xảy ra ngoài giờ làm việc, chờ báo
+let seen = null;   // ảnh chụp để phát hiện task/comment/mention mới
+
+const client = () => new YouTrack({
+  baseUrl: cfg.baseUrl, token: store.getToken(cfg), dueField: cfg.dueField, stateField: cfg.stateField, dueTime: '17:30',
+});
+const configured = () => cfg.baseUrl && cfg.tokenEnc;
+
+// ---- cửa sổ chính ----
+function showWindow() {
+  if (!win || win.isDestroyed()) return createWindow();
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  if (configured()) refresh({ silent: true }); // lấy dữ liệu mới ngay khi mở lại cửa sổ
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1100, height: 760, minWidth: 820, minHeight: 540,
+    title: 'YouTrack Desktop', icon: icon(), autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
+    },
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } }); // thu xuống khay hệ thống
+}
+
+// ---- cảnh báo: toast Windows + popup có nút ----
+let alerts = [], alertSeq = 0, alertWin = null, alertReady = false;
+
+function fire(a) {
+  const n = new Notification({ title: a.title, body: a.body, icon: icon(), urgency: 'critical' });
+  n.on('click', showWindow);
+  n.show();
+  if (!cfg.popupAlerts) return;
+  a.id = ++alertSeq;
+  alerts = alerts.filter(x => x.tag !== a.tag); // cảnh báo cùng loại thì thay bản cũ
+  alerts.push(a);
+  syncAlertWin();
+}
+
+function syncAlertWin() {
+  if (!alerts.length) { if (alertWin && !alertWin.isDestroyed()) alertWin.close(); return; }
+  if (!alertWin || alertWin.isDestroyed()) {
+    const wa = screen.getPrimaryDisplay().workArea;
+    alertReady = false;
+    alertWin = new BrowserWindow({
+      width: 420, height: 200, x: wa.x + wa.width - 430, y: wa.y + wa.height - 210,
+      frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, show: false,
+      webPreferences: {
+        preload: path.join(__dirname, 'alert-preload.js'), contextIsolation: true, sandbox: true,
+      },
+    });
+    alertWin.loadFile(path.join(__dirname, 'renderer', 'alert.html'));
+    alertWin.webContents.on('did-finish-load', () => { alertReady = true; sendAlerts(); alertWin.showInactive(); });
+    alertWin.on('closed', () => { alertWin = null; alertReady = false; });
+  } else if (alertReady) sendAlerts();
+}
+
+function sendAlerts() {
+  alertWin?.webContents.send('alerts', {
+    snoozeMinutes: cfg.snoozeMinutes,
+    alerts: alerts.map(({ id, title, body, items, snoozable }) => ({
+      id, title, body, snoozable, items: items.map(({ id, key, summary }) => ({ id, key, summary })),
+    })),
+  });
+}
+
+ipcMain.on('alert:resize', (_e, h) => {
+  if (!alertWin || alertWin.isDestroyed()) return;
+  const wa = screen.getPrimaryDisplay().workArea, height = Math.min(Math.max(Math.round(h), 100), 600);
+  alertWin.setBounds({ x: wa.x + wa.width - 430, y: wa.y + wa.height - height - 10, width: 420, height });
+});
+
+ipcMain.handle('alert:act', async (_e, { type, id, itemId }) => {
+  const a = alerts.find(x => x.id === id);
+  if (!a) return;
+  const it = a.items.find(x => x.id === itemId);
+  const drop = () => { alerts = alerts.filter(x => x !== a); };
+  if (type === 'snooze') {
+    a.keys.forEach(k => memo.set(k, Date.now() + cfg.snoozeMinutes * 60e3));
+    drop();
+  } else if (type === 'dismiss') drop();
+  else if (type === 'openApp') { showWindow(); drop(); }
+  else if (type === 'openItem' && it) shell.openExternal(it.url);
+  else if (type === 'doneItem' && it) {
+    await client().complete(it.id, cfg.doneState).catch(() => {});
+    a.items = a.items.filter(x => x !== it);
+    if (!a.items.length) drop();
+    refresh({ silent: true });
+  }
+  syncAlertWin();
+});
+
+// ---- làm mới dữ liệu + kiểm tra điều kiện nhắc ----
+const push = () => win && !win.isDestroyed() && win.webContents.send('tasks:update', cache);
+
+async function runChecks(c, tasks) {
+  const now = new Date();
+  if (!me) me = await c.me().catch(() => null);
+  let mentions = null;
+  if (cfg.notifyEvents) mentions = await c.queryTasks('mentions: me #Unresolved').catch(() => null);
+  const list = evaluate({ cfg, tasks, memo, now });
+  if (cfg.notifyEvents) {
+    const r = diffEvents({ tasks, mentions, seen, me: me?.login, cfg });
+    seen = r.seen;
+    saveJson('seen.json', seen);
+    // sự kiện ngoài giờ làm việc (hoặc đang nghỉ phép) thì gom lại, báo khi vào giờ làm việc kế tiếp
+    if (cfg.eventsOnlyWorkHours && (!R.inWorkTime(now.getTime()) || R.onLeave(cfg, now.getTime()))) pendingEvents.push(...r.alerts);
+    else { list.push(...pendingEvents, ...r.alerts); pendingEvents = []; }
+  }
+  list.forEach(fire);
+}
+
+// Nếu tên field hạn chót đang cấu hình không tồn tại, tự chọn field ngày/giờ có tên giống due/hạn/deadline và lưu lại.
+async function ensureDueField(c) {
+  if (dueChecked) return;
+  try {
+    const fields = await c.dateFields();
+    if (fields.length && !fields.includes(cfg.dueField)) {
+      const guess = fields.find(n => /due|hạn|han|deadline/i.test(n));
+      if (guess) { cfg.dueField = c.dueField = guess; store.save(cfg); }
+    }
+    dueChecked = true;
+  } catch { /* không đọc được danh sách field: giữ nguyên cấu hình */ }
+}
+
+// Sau thao tác của chính mình (đổi hạn/trạng thái…), cập nhật mốc để không tự báo "hạn bị đổi" / "bị mở lại" cho thay đổi của mình
+function syncSeen(tasks) {
+  if (!seen?.meta) return;
+  for (const t of tasks) if (seen.meta[t.key]) seen.meta[t.key] = { state: t.state, due: t.due ?? null, reopen: t.reopen || 0 };
+  saveJson('seen.json', seen);
+}
+
+async function refresh({ silent = false } = {}) {
+  if (!configured()) {
+    cache = { tasks: [], error: 'Chưa cấu hình kết nối YouTrack.', at: Date.now() };
+    push();
+    return cache;
+  }
+  try {
+    const c = client();
+    await ensureDueField(c);
+    const tasks = await c.myTasks();
+    cache = { tasks, error: null, at: Date.now() };
+    live?.sync();
+    if (!silent) await runChecks(c, tasks);
+    else syncSeen(tasks);
+  } catch (e) {
+    cache = { ...cache, error: e.message, at: Date.now() }; // giữ dữ liệu cũ, không báo "chưa có task" khi lỗi mạng
+  }
+  const over = cache.tasks.filter(t => t.due != null && deadlineOf(t.due) < Date.now()).length;
+  tray?.setToolTip(`YouTrack: ${cache.tasks.length} task đang mở${over ? `, ${over} quá hạn` : ''}`);
+  push();
+  return cache;
+}
+
+function schedule() {
+  clearInterval(timerHandle);
+  timerHandle = setInterval(() => refresh(), POLL_MS); // web YouTrack không đẩy "việc mới được giao" qua SSE nên app hỏi lại mỗi 30 giây
+}
+
+function publicCfg() {
+  const { tokenEnc, ...rest } = cfg;
+  return { ...rest, hasToken: !!tokenEnc };
+}
+
+// ---- IPC ----
+ipcMain.handle('settings:get', () => publicCfg());
+ipcMain.handle('settings:save', async (_e, input) => {
+  const { token, hasToken, ...rest } = input;
+  cfg = { ...cfg, ...rest };
+  if (token) store.setToken(cfg, token);
+  store.save(cfg);
+  me = null; statesCache = null; dueChecked = false;
+  app.setLoginItemSettings({ openAtLogin: !!cfg.autoStart });
+  schedule();
+  live?.restart();
+  await refresh({ silent: true });
+  return publicCfg();
+});
+ipcMain.handle('settings:test', async (_e, input) => {
+  const c = new YouTrack({ baseUrl: input.baseUrl, token: input.token || store.getToken(cfg), dueField: input.dueField });
+  const u = await c.me();
+  let msg = `Kết nối thành công: ${u.fullName} (${u.login}).`;
+  try {
+    const fields = await c.dateFields();
+    msg += fields.includes(input.dueField)
+      ? ` Field hạn chót "${input.dueField}" hợp lệ.`
+      : ` ⚠ Không có field ngày tên "${input.dueField}". Các field ngày/giờ hiện có: ${fields.join(', ') || '(không đọc được)'} — hãy nhập đúng tên vào ô "Tên field hạn chót".`;
+  } catch {}
+  return msg;
+});
+ipcMain.handle('tasks:get', () => cache);
+ipcMain.handle('tasks:refresh', () => refresh({ silent: true }));
+ipcMain.handle('tasks:query', (_e, q) => client().queryTasks(q));
+ipcMain.handle('tasks:done', async (_e, id) => { await client().complete(id, cfg.doneState); return refresh({ silent: true }); });
+ipcMain.handle('tasks:setDue', async (_e, id, date) => { await client().setDue(id, date); return refresh({ silent: true }); });
+ipcMain.handle('tasks:setState', async (_e, id, state) => { await client().setState(id, state); return refresh({ silent: true }); });
+ipcMain.handle('tasks:create', async (_e, data) => {
+  const before = new Set(cache.tasks.map(t => t.key));
+  try { await client().createTask(data); } finally {
+    await refresh({ silent: true }); // task có thể đã tạo dù bước sau lỗi
+    // việc do chính mình vừa tạo trong app thì không báo "được giao việc mới"
+    if (seen?.assigned) { seen.assigned.push(...cache.tasks.map(t => t.key).filter(k => !before.has(k))); saveJson('seen.json', seen); }
+  }
+  return cache;
+});
+ipcMain.handle('tasks:detail', (_e, id) => client().detail(id));
+ipcMain.handle('tasks:comment', (_e, id, text) => client().addComment(id, text));
+ipcMain.handle('comment:update', (_e, id, cid, text) => client().updateComment(id, cid, text));
+ipcMain.handle('comment:delete', (_e, id, cid) => client().deleteComment(id, cid));
+ipcMain.handle('comment:react', (_e, id, cid, emoji) => client().addReaction(id, cid, emoji));
+ipcMain.handle('comment:unreact', (_e, id, cid, rid) => client().removeReaction(id, cid, rid));
+ipcMain.handle('projects:list', () => client().projects());
+ipcMain.handle('projects:fields', (_e, id) => client().projectFields(id));
+ipcMain.handle('me:get', async () => { if (!me) me = await client().me(); return me; });
+ipcMain.handle('states:list', async () => {
+  if (!statesCache) statesCache = await client().states().catch(() => []);
+  return statesCache;
+});
+ipcMain.handle('open:url', (_e, url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
+
+app.on('second-instance', showWindow);
+app.on('before-quit', () => { quitting = true; });
+app.on('activate', showWindow); // macOS: bấm icon trên Dock thì mở lại cửa sổ
+app.on('window-all-closed', () => {});
+
+app.whenReady().then(async () => {
+  cfg = store.load();
+  seen = loadJson('seen.json', null);
+  createWindow();
+  tray = new Tray(icon().resize({ width: 16, height: 16 }));
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Mở YouTrack Desktop', click: showWindow },
+    { label: 'Kiểm tra ngay', click: () => refresh() },
+    { type: 'separator' },
+    { label: 'Thoát', click: () => { quitting = true; app.quit(); } },
+  ]));
+  tray.on('click', showWindow);
+  schedule();
+  live = new Live({ getClient: client, getIds: () => cache.tasks.map(t => t.id), onChange: () => configured() && refresh() });
+  await refresh();
+});

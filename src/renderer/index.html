@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>YouTrack Desktop</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>YouTrack Desktop</h1>
+    <nav>
+      <button data-tab="tasks" class="active">Task</button>
+      <button data-tab="new">Tạo task</button>
+      <button data-tab="settings">Cài đặt</button>
+    </nav>
+    <span id="kichip"></span>
+    <span id="status"></span>
+    <button id="refresh" title="Làm mới">⟳</button>
+  </header>
+
+  <div id="banner" hidden></div>
+
+  <main>
+    <section id="tab-tasks">
+      <div class="toolbar">
+        <select id="source"></select>
+        <button id="q-add" title="Lưu bộ lọc mới">＋ Bộ lọc</button>
+        <button id="q-del" title="Xóa bộ lọc đang chọn" hidden>🗑</button>
+        <select id="projfilter"></select>
+        <label class="row" id="showdone-wrap"><input id="showdone" type="checkbox"> Cả task đã xong</label>
+        <input id="search" placeholder="Tìm theo mã hoặc tiêu đề…">
+      </div>
+      <div class="filters">
+        <button data-f="all" class="active">Tất cả <b id="c-all">0</b></button>
+        <button data-f="over">Quá hạn <b id="c-over">0</b></button>
+        <button data-f="soon">Sắp đến hạn <b id="c-soon">0</b></button>
+        <button data-f="nodue">Chưa có hạn <b id="c-nodue">0</b></button>
+      </div>
+      <ul id="list"></ul>
+      <p id="empty" hidden>Không có task nào ở mục này. Với “Task của tôi”, app chỉ hiện task CHƯA hoàn thành — tick “Cả task đã xong” để xem cả task đã đóng.</p>
+    </section>
+
+    <section id="tab-new" hidden>
+      <form id="new-form">
+        <label>Dự án <select id="n-project" required></select></label>
+        <label>Tiêu đề <input id="n-summary" required maxlength="250"></label>
+        <div class="blk"><span class="lbl">Mô tả</span><div id="n-desc-box"></div></div>
+        <div id="n-attach-box" class="attach">
+          <button type="button" id="n-attach">📎 Đính kèm file</button>
+          <input id="n-files" type="file" multiple hidden>
+          <small>hoặc kéo thả / dán ảnh vào ô mô tả</small>
+          <ul id="n-filelist" class="plainlist"></ul>
+        </div>
+        <div class="fgrid">
+          <label class="row"><input id="n-isparent" type="checkbox"> Đây là việc cha (mục tiêu lớn, có hạn tổng, sẽ chia việc con)</label>
+          <label>Là việc con của (chọn việc cha, tùy chọn) <select id="n-parent"></select></label>
+        </div>
+        <div id="n-hint" class="hint" hidden></div>
+        <div id="n-fields" class="fgrid"></div>
+        <div id="n-errors" class="hint err" hidden></div>
+        <div class="actions"><button class="primary">Tạo task</button><span id="n-msg"></span></div>
+      </form>
+    </section>
+
+    <section id="tab-settings" hidden>
+      <form id="set-form">
+        <h3>Kết nối</h3>
+        <label>URL YouTrack <input id="s-url" placeholder="https://congty.youtrack.cloud" required></label>
+        <label>Permanent token <input id="s-token" type="password" autocomplete="off"></label>
+        <small>Tạo token: YouTrack → Hồ sơ cá nhân → Account Security → New token (scope: YouTrack).</small>
+        <div class="grid">
+          <label>Tên field hạn chót <input id="s-due" placeholder="Due Date"></label>
+          <label>Tên field trạng thái <input id="s-statef" placeholder="State"></label>
+        </div>
+        <label>Trạng thái khi bấm “Hoàn thành” (để trống = tự chọn trạng thái đã giải quyết) <input id="s-done" placeholder="Done / Closed…"></label>
+
+        <h3>Chu kỳ &amp; giờ làm việc</h3>
+        <small>Giờ làm việc theo quy định: T2–T6, 8h15–12h00 và 13h15–17h30. App chỉ nhắc trong khung giờ này.</small>
+        <div class="grid">
+          <label>Kiểm tra mỗi (phút) <input id="s-check" type="number" min="1"></label>
+          <label>Nhắc lại việc chưa có (phút) <input id="s-remind" type="number" min="5"></label>
+          <label>Snooze (phút) <input id="s-snooze" type="number" min="5"></label>
+        </div>
+        <label class="row"><input id="s-popup" type="checkbox"> Hiện popup cảnh báo (kèm nút Snooze / Xong) ngoài thông báo Windows</label>
+
+        <h3>Loại nhắc nhở</h3>
+        <label class="row"><input id="s-nonotask" type="checkbox"> Cảnh báo “Không có việc” — hệ thống kiểm tra lúc <input id="s-checkt" class="w2" placeholder="09:00, 14:00">, nhắc trước <input id="s-pre" type="number" min="5" class="w"> phút</label>
+        <label>Loại việc tính là “đang có việc” <input id="s-kitypes" placeholder="Task, Feature, User Story, Bug"></label>
+        <label>Trạng thái không tính là đang có việc <input id="s-hold" placeholder="On Hold"></label>
+        <label class="row"><input id="s-notifydue" type="checkbox"> Việc sắp/đã quá hạn — báo khi còn dưới <input id="s-warnw" type="number" min="1" class="w"> giờ làm việc</label>
+        <label class="row"><input id="s-events" type="checkbox"> <b>Thông báo sự kiện</b> (kiểm tra mỗi chu kỳ ở trên):</label>
+        <div class="sub">
+          <label class="row"><input id="s-newtask" type="checkbox"> Được giao việc mới</label>
+          <label class="row"><input id="s-bug" type="checkbox"> Có bug mới được giao (Tester log bug)</label>
+          <label class="row"><input id="s-reopen" type="checkbox"> Việc bị mở lại (Reopened)</label>
+          <label class="row"><input id="s-duechg" type="checkbox"> Hạn của việc bị người khác đổi</label>
+          <label class="row"><input id="s-comment" type="checkbox"> Comment mới / được @mention</label>
+          <label class="row"><input id="s-evwh" type="checkbox"> Sự kiện ngoài giờ làm việc thì gom lại, báo vào đầu giờ làm việc kế tiếp</label>
+        </div>
+        <label class="row"><input id="s-brief" type="checkbox"> Tóm tắt đầu ngày và tổng kết cuối ngày lúc <input id="s-sumt" type="time"></label>
+        <label class="row"><input id="s-stale" type="checkbox"> Task đang làm mà <input id="s-staled" type="number" min="1" class="w"> ngày chưa cập nhật</label>
+        <label>Các State tính là “đang làm” (cách nhau dấu phẩy) <input id="s-inprog" placeholder="In Progress"></label>
+        <label class="row"><input id="s-auto" type="checkbox"> Tự khởi động cùng Windows</label>
+
+        <h3>Nghỉ phép / công tác</h3>
+        <small>Đã báo Trưởng nhóm thì thêm vào đây: trong những ngày này app không nhắc “Không có việc” và các cảnh báo khác.</small>
+        <div class="actions"><input id="lv-from" type="date"> → <input id="lv-to" type="date"><button type="button" id="lv-add">Thêm</button></div>
+        <ul id="lv-list" class="plainlist"></ul>
+
+        <div class="actions">
+          <button type="button" id="s-test">Kiểm tra kết nối</button>
+          <button class="primary">Lưu</button>
+          <span id="s-msg"></span>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- Chi tiết task -->
+  <dialog id="detail">
+    <div class="dhead"><h2 id="d-title"></h2><button id="d-close">✕</button></div>
+    <div id="d-meta" class="meta"></div>
+    <div id="d-links"></div>
+    <div id="d-desc" class="md"></div>
+    <h4>Comment</h4>
+    <div id="d-comments"></div>
+    <form id="d-comment-form">
+      <div id="d-comment-box"></div>
+      <div class="actions"><button class="primary">Add comment</button><button type="button" id="d-comment-cancel">Hủy</button><small>Ctrl+Enter để gửi</small></div>
+    </form>
+    <span id="d-msg"></span>
+  </dialog>
+
+  <!-- Thêm bộ lọc -->
+  <dialog id="qdlg">
+    <form id="q-form" class="plain">
+      <h3>Lưu bộ lọc</h3>
+      <label>Tên <input id="q-name" required maxlength="40"></label>
+      <label>Truy vấn YouTrack <input id="q-query" required placeholder="project: ABC State: {In Progress}"></label>
+      <small>Ví dụ: <code>project: ABC for: me</code>, <code>reporter: me</code>, <code>Subscriber: me</code>, <code>assignee: {tên đồng nghiệp}</code>.</small>
+      <div class="actions"><button class="primary">Lưu</button><button type="button" id="q-cancel">Hủy</button></div>
+    </form>
+  </dialog>
+  <script src="../rules.js"></script>
+  <script src="editor.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

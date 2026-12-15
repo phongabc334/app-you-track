@@ -1,0 +1,231 @@
+// Bộ soạn thảo dạng "edit" (Visual / Markdown) cho mô tả và comment, + hiển thị Markdown an toàn + chọn emoji.
+// YouTrack lưu mô tả/comment dạng Markdown nên Visual <-> Markdown được chuyển đổi qua lại.
+const Ed = (() => {
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const EMOJIS = ['👍', '👎', '😀', '😄', '🎉', '❤️', '👀', '🙏', '😕', '🚀', '✅', '🔥', '💯', '🤔', '😢', '😡'];
+
+  // ---------- Markdown -> HTML (mọi thứ đều được escape trước, chỉ cho phép link http/https/mailto) ----------
+  function inline(src) {
+    const codes = [];
+    let s = String(src).replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
+    s = esc(s);
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, '<a href="$2">$1</a>');
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2">$2</a>');
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+    s = s.replace(/~~([^~\n]+)~~/g, '<s>$1</s>');
+    s = s.replace(/(^|[\s(>])@([\w.-]+)/g, '$1<span class="mention">@$2</span>');
+    return s.replace(/\u0000(\d+)\u0000/g, (_, i) => '<code>' + esc(codes[i]) + '</code>');
+  }
+
+  function mdToHtml(md) {
+    const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
+    const isList = l => /^\s*([-*+]|\d+\.)\s/.test(l + ' ');
+    let out = '', i = 0, m;
+    while (i < lines.length) {
+      const l = lines[i];
+      if (/^```/.test(l)) {
+        const buf = [];
+        for (i++; i < lines.length && !/^```/.test(lines[i]); i++) buf.push(lines[i]);
+        i++;
+        out += '<pre><code>' + esc(buf.join('\n')) + '</code></pre>';
+      } else if (!l.trim()) i++;
+      else if ((m = /^(#{1,4})\s+(.*)/.exec(l))) { out += `<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`; i++; }
+      else if (/^\s*>/.test(l)) {
+        const buf = [];
+        for (; i < lines.length && /^\s*>/.test(lines[i]); i++) buf.push(lines[i].replace(/^\s*>\s?/, ''));
+        out += '<blockquote>' + mdToHtml(buf.join('\n')) + '</blockquote>';
+      } else if (isList(l)) {
+        const ordered = /^\s*\d+\./.test(l), items = [];
+        for (; i < lines.length && isList(lines[i]); i++) items.push(lines[i].replace(/^\s*([-*+]|\d+\.)\s?/, ''));
+        const tag = ordered ? 'ol' : 'ul';
+        out += `<${tag}>` + items.map(x => '<li>' + inline(x) + '</li>').join('') + `</${tag}>`;
+      } else if (/^(-{3,}|\*{3,})\s*$/.test(l)) { out += '<hr>'; i++; }
+      else {
+        const buf = [];
+        for (; i < lines.length && lines[i].trim() && !/^```|^#{1,4}\s|^\s*>/.test(lines[i]) && !isList(lines[i]); i++) buf.push(lines[i]);
+        out += '<p>' + buf.map(inline).join('<br>') + '</p>';
+      }
+    }
+    return out;
+  }
+
+  // ---------- HTML (contenteditable) -> Markdown ----------
+  const BLOCK = new Set(['p', 'div', 'ul', 'ol', 'blockquote', 'pre', 'h1', 'h2', 'h3', 'h4', 'hr']);
+  function nodeInline(c) {
+    if (c.nodeType === 3) return c.nodeValue.replace(/ /g, ' ');
+    if (c.nodeType !== 1) return '';
+    const t = c.tagName.toLowerCase(), inner = () => [...c.childNodes].map(nodeInline).join('');
+    const wrap = mark => { const x = inner(); return x.trim() ? mark + x + mark : x; };
+    switch (t) {
+      case 'strong': case 'b': return wrap('**');
+      case 'em': case 'i': return wrap('*');
+      case 's': case 'strike': case 'del': return wrap('~~');
+      case 'code': return '`' + c.textContent + '`';
+      case 'a': return c.getAttribute('href') ? `[${inner()}](${c.getAttribute('href')})` : inner();
+      case 'br': return '  \n';
+      default: return inner();
+    }
+  }
+  function blocks(parent) {
+    const out = [];
+    let run = '';
+    const flush = () => { if (run.trim()) out.push(run.trim()); run = ''; };
+    for (const c of parent.childNodes) {
+      const t = c.nodeType === 1 ? c.tagName.toLowerCase() : '';
+      if (!BLOCK.has(t)) { run += nodeInline(c); continue; }
+      flush();
+      if (t === 'p' || t === 'div') {
+        if ([...c.children].some(x => BLOCK.has(x.tagName.toLowerCase()))) out.push(blocks(c));
+        else out.push([...c.childNodes].map(nodeInline).join('').trim());
+      } else if (t === 'ul' || t === 'ol') {
+        out.push([...c.children].map((li, i) => (t === 'ol' ? i + 1 + '. ' : '- ') + [...li.childNodes].map(nodeInline).join('').trim()).join('\n'));
+      } else if (t === 'blockquote') out.push(blocks(c).split('\n').map(l => '> ' + l).join('\n'));
+      else if (t === 'pre') out.push('```\n' + c.textContent.replace(/\n$/, '') + '\n```');
+      else if (/^h[1-4]$/.test(t)) out.push('#'.repeat(Number(t[1])) + ' ' + [...c.childNodes].map(nodeInline).join('').trim());
+      else if (t === 'hr') out.push('---');
+    }
+    flush();
+    return out.filter(x => x !== '').join('\n\n');
+  }
+  const htmlToMd = root => blocks(root);
+
+  // ---------- Chọn emoji ----------
+  let pop = null;
+  function pickEmoji(anchor, cb) {
+    closePop();
+    pop = document.createElement('div');
+    pop.className = 'emoji-pop';
+    for (const e of EMOJIS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = e;
+      b.onmousedown = ev => ev.preventDefault();
+      b.onclick = () => { closePop(); cb(e); };
+      pop.append(b);
+    }
+    document.body.append(pop);
+    const r = anchor.getBoundingClientRect();
+    pop.style.top = Math.min(r.bottom + 4, innerHeight - 140) + 'px';
+    pop.style.left = Math.max(4, Math.min(r.left, innerWidth - 220)) + 'px';
+    setTimeout(() => document.addEventListener('mousedown', outside, true), 0);
+  }
+  const outside = e => { if (pop && !pop.contains(e.target)) closePop(); };
+  function closePop() { pop?.remove(); pop = null; document.removeEventListener('mousedown', outside, true); }
+
+  // ---------- Bộ soạn thảo ----------
+  let inited = false;
+  function createEditor(host, { placeholder = '', onFiles, onSubmit } = {}) {
+    if (!inited) { document.execCommand('defaultParagraphSeparator', false, 'p'); inited = true; }
+    host.classList.add('ed');
+    host.innerHTML = `<div class="ed-bar">
+        <button type="button" data-c="bold" title="Đậm (Ctrl+B)"><b>B</b></button>
+        <button type="button" data-c="italic" title="Nghiêng (Ctrl+I)"><i>I</i></button>
+        <button type="button" data-c="strike" title="Gạch ngang"><s>S</s></button>
+        <button type="button" data-c="quote" title="Trích dẫn">❝</button>
+        <button type="button" data-c="ul" title="Danh sách">• ≡</button>
+        <button type="button" data-c="ol" title="Danh sách đánh số">1. ≡</button>
+        <button type="button" data-c="code" title="Mã (chọn chữ rồi bấm)">&lt;/&gt;</button>
+        <button type="button" data-c="link" title="Chèn liên kết">🔗</button>
+        <button type="button" data-c="emoji" title="Chèn emoji">😀</button>
+        <span class="ed-linkrow" hidden><input class="ed-url" placeholder="https://…"><button type="button" class="ed-ok">OK</button></span>
+        <span class="ed-sp"></span>
+        <span class="ed-mode"><button type="button" data-m="v" class="on">Visual</button><button type="button" data-m="m">Markdown</button></span>
+      </div>
+      <div class="ed-vis" contenteditable="true"></div>
+      <textarea class="ed-md" rows="6" hidden></textarea>`;
+    const vis = host.querySelector('.ed-vis'), md = host.querySelector('.ed-md');
+    const linkRow = host.querySelector('.ed-linkrow'), url = host.querySelector('.ed-url');
+    vis.dataset.ph = placeholder;
+    md.placeholder = placeholder;
+    let mode = 'v', savedRange = null;
+
+    const syncEmpty = () => vis.classList.toggle('empty', !vis.textContent.trim() && !vis.querySelector('li,pre,img'));
+    const setVisual = text => { vis.innerHTML = mdToHtml(text) || '<p><br></p>'; syncEmpty(); };
+    const getMd = () => (mode === 'm' ? md.value : htmlToMd(vis)).replace(/\s+$/, '');
+    const setMd = text => { md.value = text || ''; setVisual(text); };
+    vis.addEventListener('input', syncEmpty);
+    syncEmpty();
+
+    const keepFocus = e => e.preventDefault(); // bấm nút thanh công cụ không làm mất vùng chọn
+    host.querySelector('.ed-bar').addEventListener('mousedown', e => { if (e.target.closest('button')) keepFocus(e); });
+    host.querySelector('.ed-bar').addEventListener('click', e => {
+      const b = e.target.closest('button[data-c]');
+      if (!b || mode === 'm') return;
+      vis.focus();
+      const c = b.dataset.c, sel = getSelection();
+      if (c === 'bold') document.execCommand('bold');
+      else if (c === 'italic') document.execCommand('italic');
+      else if (c === 'strike') document.execCommand('strikeThrough');
+      else if (c === 'ul') document.execCommand('insertUnorderedList');
+      else if (c === 'ol') document.execCommand('insertOrderedList');
+      else if (c === 'quote') document.execCommand('formatBlock', false, sel.anchorNode?.parentElement?.closest('blockquote') ? 'p' : 'blockquote');
+      else if (c === 'code') { if (sel && !sel.isCollapsed) document.execCommand('insertHTML', false, '<code>' + esc(sel.toString()) + '</code>'); }
+      else if (c === 'emoji') pickEmoji(b, em => { vis.focus(); document.execCommand('insertText', false, em); });
+      else if (c === 'link') {
+        savedRange = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+        linkRow.hidden = false;
+        url.value = '';
+        url.focus();
+      }
+      syncEmpty();
+    });
+    const applyLink = () => {
+      const href = url.value.trim();
+      linkRow.hidden = true;
+      if (!/^(https?:\/\/|mailto:)/i.test(href)) return;
+      vis.focus();
+      if (savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(savedRange); }
+      if (getSelection().isCollapsed) document.execCommand('insertHTML', false, `<a href="${esc(href)}">${esc(href)}</a>`);
+      else document.execCommand('createLink', false, href);
+    };
+    host.querySelector('.ed-ok').onclick = applyLink;
+    url.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); applyLink(); } else if (e.key === 'Escape') linkRow.hidden = true; };
+
+    host.querySelectorAll('.ed-mode button').forEach(b => b.onclick = () => {
+      const to = b.dataset.m;
+      if (to === mode) return;
+      if (to === 'm') md.value = htmlToMd(vis); else setVisual(md.value);
+      mode = to;
+      vis.hidden = to === 'm';
+      md.hidden = to !== 'm';
+      host.querySelector('.ed-bar').classList.toggle('md', to === 'm');
+      host.querySelectorAll('.ed-mode button').forEach(x => x.classList.toggle('on', x === b));
+      (to === 'm' ? md : vis).focus();
+    });
+
+    // Dán: văn bản thuần (không kéo theo định dạng của nơi khác); có file/ảnh thì chuyển cho onFiles
+    const takeFiles = (files, e) => { if (files.length && onFiles) { e.preventDefault(); onFiles([...files]); return true; } return false; };
+    vis.addEventListener('paste', e => {
+      if (takeFiles(e.clipboardData.files, e)) return;
+      e.preventDefault();
+      document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
+    });
+    md.addEventListener('paste', e => { takeFiles(e.clipboardData.files, e); });
+    for (const t of [vis, md]) {
+      t.addEventListener('dragover', e => { if (onFiles) { e.preventDefault(); host.classList.add('drag'); } });
+      t.addEventListener('dragleave', () => host.classList.remove('drag'));
+      t.addEventListener('drop', e => { host.classList.remove('drag'); takeFiles(e.dataTransfer.files, e); });
+      t.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && onSubmit) { e.preventDefault(); onSubmit(); } });
+    }
+    return {
+      el: host,
+      getMarkdown: getMd,
+      setMarkdown: setMd,
+      clear: () => setMd(''),
+      isEmpty: () => !getMd().trim(),
+      focus: () => (mode === 'm' ? md : vis).focus(),
+    };
+  }
+
+  const relTime = ms => {
+    const s = Math.max(0, (Date.now() - ms) / 1000);
+    if (s < 60) return 'vừa xong';
+    if (s < 3600) return Math.floor(s / 60) + ' phút trước';
+    if (s < 86400) return Math.floor(s / 3600) + ' giờ trước';
+    if (s < 7 * 86400) return Math.floor(s / 86400) + ' ngày trước';
+    return new Date(ms).toLocaleDateString('vi-VN');
+  };
+
+  return { createEditor, mdToHtml, htmlToMd, render: mdToHtml, pickEmoji, relTime, esc };
+})();

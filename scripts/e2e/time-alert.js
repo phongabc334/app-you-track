@@ -1,0 +1,1 @@
+module.exports = async ({ ev, sleep }) => { const t0 = Date.now(); for (let i = 0; i < 120; i++) { if (await ev(`[...document.querySelectorAll('.card .title')].some(t=>/Hạn của việc/.test(t.textContent))`)) { console.log('thấy "Hạn bị thay đổi" sau', ((Date.now() - t0) / 1000).toFixed(1), 's'); return; } await sleep(500); } console.log('KHÔNG thấy'); };

@@ -1,0 +1,90 @@
+// Kiểm thử logic quy định (không cần mạng): node scripts/e2e/unit-rules.js
+const assert = require('assert');
+const R = require('../../src/rules');
+const { evaluate } = require('../../src/notifier');
+const at = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi).getTime(); // 2026-12-14 là Thứ Hai
+const MON = d => at(2026, 12, 14 + d, 0, 0);
+
+// giờ làm việc
+assert(R.inWorkTime(at(2026, 12, 14, 8, 15)) && R.inWorkTime(at(2026, 12, 14, 17, 30)), 'biên hợp lệ');
+assert(!R.inWorkTime(at(2026, 12, 14, 8, 14)) && !R.inWorkTime(at(2026, 12, 14, 12, 30)) && !R.inWorkTime(at(2026, 12, 14, 17, 31)), 'ngoài giờ/nghỉ trưa');
+assert(!R.inWorkTime(at(2026, 12, 19, 10, 0)) && !R.inWorkTime(at(2026, 12, 20, 10, 0)), 'cuối tuần');
+// tính giờ làm việc: T6 16:30 -> T2 9:15 = 1h (T6) + 1h (T2: 8:15..9:15) = 120
+assert.strictEqual(R.workMinutesBetween(at(2026, 12, 18, 16, 30), at(2026, 12, 21, 9, 15)), 120);
+assert.strictEqual(R.workMinutesBetween(at(2026, 12, 14, 11, 0), at(2026, 12, 14, 14, 0)), 60 + 45); // qua nghỉ trưa
+assert.strictEqual(R.workMinutesBetween(at(2026, 12, 14, 8, 15), at(2026, 12, 14, 17, 30)), 480, "một ngày = 8 giờ");
+// nhắc lại quá hạn: sau T6 17:00 -> T2 8:15
+assert.strictEqual(R.nextWorkStart(at(2026, 12, 18, 17, 0)), at(2026, 12, 21, 8, 15));
+// estimation
+assert.strictEqual(R.parseEstimateMin('2h'), 120); assert.strictEqual(R.parseEstimateMin('1h 30m'), 90);
+assert.strictEqual(R.parseEstimateMin('1d'), 480); assert(Number.isNaN(R.parseEstimateMin('abc'))); assert(Number.isNaN(R.parseEstimateMin('2 giờ')));
+assert(R.parseEstimateMin('6h') <= R.MAX_ESTIMATE_MIN && R.parseEstimateMin('6h 1m') > R.MAX_ESTIMATE_MIN);
+// nghỉ phép
+const cfg = { kiTypes: 'Task, Feature, User Story, Bug', holdStates: 'On Hold', checkTimes: '09:00, 14:00', preCheckMinutes: 45, remindMinutes: 120,
+  warnWorkHours: 8, notifyNoTask: true, notifyDue: true, notifyBriefing: false, summaryTime: '17:00', notifyStale: false, leave: [{ from: '2026-12-15', to: '2026-12-16' }] };
+assert(R.onLeave(cfg, at(2026, 12, 15, 10, 0)) && !R.onLeave(cfg, at(2026, 12, 17, 10, 0)));
+// đếm việc hợp lệ
+const t = (o) => ({ id: o.key, key: o.key, summary: o.key, url: 'u', type: 'Task', state: 'In Progress', updated: 0, resolved: null, hasChildren: false, ...o });
+assert(R.countsAsWork(t({ key: 'A-1' }), cfg));
+assert(!R.countsAsWork(t({ key: 'A-2', state: 'On Hold' }), cfg), 'On Hold không tính');
+assert(!R.countsAsWork(t({ key: 'A-3', type: 'Epic' }), cfg), 'loại khác không tính');
+assert(!R.countsAsWork(t({ key: 'A-4', resolved: 1 }), cfg), 'đã đóng không tính');
+assert.deepStrictEqual(R.missingKI(t({ key: 'A-5', due: null, estMin: null })), ['Hạn', 'Estimation']);
+assert.deepStrictEqual(R.missingKI(t({ key: 'A-6', type: '', due: 1, estMin: 60 })), ['Loại việc']);
+assert.deepStrictEqual(R.missingKI(t({ key: 'A-7', type: 'Feature', due: 1, estMin: null, hasChildren: true })), [], 'việc cha không tính KI');
+assert.deepStrictEqual(R.missingKI(t({ key: 'A-8', type: 'Bug', due: null, estMin: null })), [], 'Bug không tính KI');
+// kiểm tra kế tiếp
+assert.strictEqual(R.nextCheck(cfg, at(2026, 12, 14, 10, 0)), at(2026, 12, 14, 14, 0));
+assert.strictEqual(R.nextCheck(cfg, at(2026, 12, 18, 15, 0)), at(2026, 12, 21, 9, 0));
+
+// ---- nhắc ----
+const run = (now, tasks, c = cfg, memo = new Map()) => ({ out: evaluate({ cfg: c, tasks, memo, now: new Date(now) }), memo });
+const tags = o => o.out.map(a => a.tag);
+let r = run(at(2026, 12, 14, 8, 20), []); assert.deepStrictEqual(tags(r), ['no-task'], 'trước 9h, chưa có việc -> cảnh báo trước giờ kiểm tra'); console.log('  ✓ trước 9h00:', r.out[0].title);
+assert.match(r.out[0].title, /40 phút/);
+assert.deepStrictEqual(tags(run(at(2026, 12, 14, 8, 20), [t({ key: 'A-2', state: 'On Hold', due: at(2027, 3, 1, 10, 0), estMin: 60 })])), ['no-task'], 'chỉ có việc On Hold vẫn bị cảnh báo');
+assert.deepStrictEqual(tags(run(at(2026, 12, 14, 8, 20), [t({ key: 'A-1', due: null, estMin: 60 })])).filter(x => x === 'no-task'), [], 'có việc thì không cảnh báo');
+r = run(at(2026, 12, 14, 10, 30), []); console.log('  ✓ sau 9h00:', r.out[0].body.slice(0, 80)); assert.match(r.out[0].body, /09:00/);
+assert.deepStrictEqual(tags(run(at(2026, 12, 14, 12, 30), [])), [], 'nghỉ trưa không nhắc');
+assert.deepStrictEqual(tags(run(at(2026, 12, 19, 10, 0), [])), [], 'cuối tuần không nhắc');
+assert.deepStrictEqual(tags(run(at(2026, 12, 15, 10, 0), [])), [], 'nghỉ phép không nhắc');
+// sắp hết việc
+r = run(at(2026, 12, 14, 8, 30), [t({ key: 'A-1', due: Date.UTC(2026, 11, 30), estMin: 60 })]); assert(tags(r).includes('last-task'), 'chỉ còn 1 việc');
+// hạn
+const due = (d, h, mi) => at(2026, 12, d, h, mi);
+r = run(at(2026, 12, 14, 10, 0), [t({ key: 'A-1', due: due(14, 14, 0), estMin: 60 })]); assert(tags(r).includes('due')); console.log('  ✓ sắp đến hạn:', r.out.find(a => a.tag === 'due').body.split('\n')[0]);
+assert.match(r.out.find(a => a.tag === 'due').body, /còn 2 giờ 45 phút làm việc/, '10:00→14:00 = 2h(10-12)+0.75h(13:15-14:00)');
+assert(!tags(run(at(2026, 12, 14, 10, 0), [t({ key: 'A-1', due: due(16, 17, 30), estMin: 60 })])).includes('due'), 'còn >8h làm việc thì chưa nhắc');
+r = run(at(2026, 12, 14, 10, 0), [t({ key: 'A-1', due: due(14, 14, 0), estMin: 60 })]); const again = evaluate({ cfg, tasks: [t({ key: 'A-1', due: due(14, 14, 0), estMin: 60 })], memo: r.memo, now: new Date(at(2026, 12, 14, 10, 30)) });
+assert(!again.some(a => a.tag === 'due'), 'sắp đến hạn chỉ nhắc một lần');
+// quá hạn: nhắc ngay, rồi chỉ nhắc lại 8h15 ngày làm việc sau
+const od = [t({ key: 'A-1', due: due(14, 9, 0), estMin: 60 })], memo = new Map();
+assert(evaluate({ cfg, tasks: od, memo, now: new Date(at(2026, 12, 14, 10, 0)) }).some(a => a.tag === 'due'), 'quá hạn nhắc ngay');
+assert(!evaluate({ cfg, tasks: od, memo, now: new Date(at(2026, 12, 14, 15, 0)) }).some(a => a.tag === 'due'), 'cùng ngày không nhắc lại');
+assert(evaluate({ cfg, tasks: od, memo, now: new Date(at(2026, 12, 15, 8, 15)) }).some(a => a.tag === 'due') || R.onLeave(cfg, at(2026, 12, 15, 8, 15)), 'hôm sau 8h15 nhắc lại (hoặc đang nghỉ phép)');
+// thiếu trường KI
+r = run(at(2026, 12, 14, 10, 0), [t({ key: 'A-9', due: null, estMin: null })]); assert(tags(r).includes('incomplete')); console.log('  ✓ thiếu KI:', r.out.find(a => a.tag === 'incomplete').body);
+console.log('✅ tất cả kiểm thử logic quy định đạt');
+
+// ---- sự kiện: bug mới, việc mới, mở lại, đổi hạn ----
+const { diffEvents } = require('../../src/notifier');
+const base = [t({ key: 'G-1', due: at(2026, 12, 20, 17, 30) - 0, reopen: 0, state: 'In Progress', reporterLogin: 'boss' })];
+const snap = diffEvents({ tasks: base, mentions: [], seen: null, me: 'me', cfg }).seen;
+assert.strictEqual(diffEvents({ tasks: base, mentions: [], seen: null, me: 'me', cfg }).alerts.length, 0, 'lần đầu chỉ lập mốc');
+const ev = (tasks, c = cfg, m = []) => diffEvents({ tasks, mentions: m, seen: snap, me: 'me', cfg: c }).alerts;
+const tg = a => a.map(x => x.tag).sort();
+let a = ev([...base, t({ key: 'G-2', type: 'Bug', state: 'New', severity: 'Nghiêm trọng', env: 'Production', reporter: 'Tester An', reporterLogin: 'qa1' })]);
+assert.deepStrictEqual(tg(a), ['bug']); assert.match(a[0].title, /🔴.*bug mới/); assert.match(a[0].body, /Nghiêm trọng.*Production.*Tester An/); console.log('  ✓ bug mới:', a[0].title, '|', a[0].body.split('\n')[0]);
+a = ev([...base, t({ key: 'G-3', type: 'Task', due: at(2026, 12, 22, 10, 0), estMin: 120, reporter: 'Sếp', reporterLogin: 'boss' })]);
+assert.deepStrictEqual(tg(a), ['assigned']); console.log('  ✓ việc mới:', a[0].body.split('\n')[0]);
+assert.deepStrictEqual(tg(ev([...base, t({ key: 'G-4', reporterLogin: 'me' })])), ['assigned'], 'tự giao cho mình ngoài app vẫn báo');
+a = ev([t({ ...base[0], state: 'Reopened', reopen: 1 })]); assert.deepStrictEqual(tg(a), ['reopened']); console.log('  ✓ mở lại:', a[0].title);
+a = ev([t({ ...base[0], reopen: 2 })]); assert.deepStrictEqual(tg(a), ['reopened'], 'tăng số lần mở lại');
+a = ev([...base, t({ key: 'G-5', state: 'Reopened', reopen: 2, reporterLogin: 'qa1' })]); assert.deepStrictEqual(tg(a), ['reopened'], 'đóng rồi quay lại dưới dạng Reopened');
+a = ev([t({ ...base[0], due: at(2026, 12, 21, 10, 0) })]); assert.deepStrictEqual(tg(a), ['duechange']); console.log('  ✓ đổi hạn:', a[0].body);
+a = ev([t({ ...base[0], lastComment: { at: 5, login: 'dev2' } })]); assert.deepStrictEqual(tg(a), ['comment']);
+assert.deepStrictEqual(tg(ev(base, cfg, [t({ key: 'M-1' })])), ['mention']);
+assert.deepStrictEqual(ev([...base, t({ key: 'G-2', type: 'Bug', reporterLogin: 'qa1' })], { ...cfg, notifyBug: false }), [], 'tắt thông báo bug');
+assert.deepStrictEqual(ev([t({ ...base[0], due: 5 })], { ...cfg, notifyDueChange: false }), [], 'tắt thông báo đổi hạn');
+assert.deepStrictEqual(ev([t({ ...base[0], state: 'Testing' })]), [], 'đổi sang Testing không báo');
+console.log('✅ kiểm thử sự kiện đạt');
