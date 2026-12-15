@@ -15,6 +15,7 @@ const p2 = n => String(n).padStart(2, '0');
 const dueStr = ms => { if (dateOnly(ms)) return new Date(ms).toISOString().slice(0, 10); const d = new Date(ms); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
 // Sắp đến hạn = còn dưới N giờ LÀM VIỆC (bỏ cuối tuần, nghỉ trưa, ngoài giờ) — giống cách hệ thống tính
 const kind = t => {
+  if (t.resolved) return 'done'; // đã đóng/hoàn thành: không cảnh báo quá hạn / sắp đến hạn / thiếu hạn
   if (t.due == null) return 'nodue';
   const dl = deadline(t.due), now = Date.now();
   if (dl <= now) return 'over';

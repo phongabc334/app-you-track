@@ -1,6 +1,5 @@
 module.exports = async ({ ev, sleep }) => {
-  await sleep(2000);
-  console.log(await ev(`api.projectFields('0-6').then(f=>f.length+': '+f.map(x=>x.name+(x.defaults.length?'='+x.defaults:'')).join(' | '))`));
-  await ev('document.querySelector("nav button[data-tab=new]").click(); 1'); await sleep(9000);
-  console.log(await ev(`[...document.querySelectorAll('#n-fields label')].filter(l=>l.querySelector('select,input,textarea')&&l.parentElement.id==='n-fields').map(l=>l.firstChild.textContent.trim()).join(' | ')`));
+  await ev(`document.querySelector('#showdone').checked=true; document.querySelector('#showdone').dispatchEvent(new Event('change')); 1`); await sleep(4000);
+  console.log(await ev(`[...document.querySelectorAll('#list li')].map(li=>li.querySelector('.key').textContent+' | '+li.className+' | badge="'+li.querySelector('.badge').textContent+'"').join('\\n')`));
+  console.log('đếm:', await ev(`['all','over','soon','nodue'].map(f=>f+'='+document.querySelector('#c-'+f).textContent).join(' ')`));
 };
