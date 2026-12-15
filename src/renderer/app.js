@@ -291,8 +291,9 @@ $('#q-del').onclick = async () => {
 // ---------- Tạo task (form động theo custom field của dự án + kiểm tra theo quy định) ----------
 let projFields = [], newMe = null;
 const norm = n => String(n).toLowerCase();
-const HIDE_FIELDS = ['tình trạng hạn', 'hoàn thành lúc', 'số lần mở lại']; // hệ thống tự điền, không sửa tay
 const HELP = {
+  'tình trạng hạn': 'Hệ thống tự điền, thường để trống.', 'hoàn thành lúc': 'Hệ thống tự điền khi đóng việc, thường để trống.', 'số lần mở lại': 'Hệ thống tự tính, thường để trống.',
+  'hạn lúc giao': 'Hệ thống tự điền, thường để trống.', 'số lần dời hạn': 'Hệ thống tự tính, thường để trống.',
   'estimation': 'Tối đa 6 giờ, ví dụ 2h hoặc 1h 30m. Việc cha và Bug không bắt buộc.',
   'hạn': 'Phải trong giờ làm việc (' + WORK_HOURS_TEXT + ').',
   'ngoài kế hoạch': 'Chọn Có khi việc phát sinh ngoài kế hoạch tháng.',
@@ -423,7 +424,7 @@ async function loadFields() {
     projFields = fields;
     projTemplate = '';
     api.projectTemplate($('#n-project').value).then(t => { projTemplate = t || ''; refreshHint(); }).catch(() => {}); // mô tả mẫu như web, tải song song
-    box.replaceChildren(...fields.map((f, i) => (HIDE_FIELDS.includes(norm(f.name)) ? null : fieldEl(f, i))).filter(Boolean));
+    box.replaceChildren(...fields.map((f, i) => fieldEl(f, i)));
     const tp = ctl('Loại việc');
     if (tp) tp.onchange = refreshHint;
     refreshHint();
