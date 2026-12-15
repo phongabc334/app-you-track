@@ -4,7 +4,7 @@
 
 ## ⬇️ Tải về
 
-**➡️ [Trang tải bản mới nhất](https://github.com/phongabc334/app-you-track-releases/releases/latest)**
+**➡️ [Trang tải bản mới nhất](https://github.com/phongabc334/app-you-track/releases/latest)**
 
 | Hệ điều hành | File cần tải |
 | --- | --- |
