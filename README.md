@@ -1,6 +1,6 @@
 # YouTrack Desktop
 
-Ứng dụng máy tính (Windows / macOS) giúp nhân sự kỹ thuật quản lý task trên YouTrack của công ty và **được nhắc kịp thời để tránh bị trừ lỗi KI**.
+Ứng dụng máy tính Windows giúp nhân sự kỹ thuật quản lý task trên YouTrack của công ty và **được nhắc kịp thời để tránh bị trừ lỗi KI**.
 
 ## ⬇️ Tải về
 
@@ -9,8 +9,6 @@
 | Hệ điều hành | File cần tải |
 | --- | --- |
 | Windows 10/11 | `YouTrack Desktop Setup x.y.z.exe` |
-| macOS chip Apple (M1/M2/M3/M4) | `YouTrack Desktop-x.y.z-arm64.dmg` |
-| macOS chip Intel | `YouTrack Desktop-x.y.z.dmg` |
 
 ## Tính năng
 
@@ -23,8 +21,7 @@
 
 ## Cập nhật
 
-- **Windows:** app tự kiểm tra bản mới, tải ngầm; bạn chỉ cần bấm **Khởi động lại để cập nhật**.
-- **macOS:** app báo khi có bản mới và mở trang tải (app chưa ký số nên chưa tự cài được).
+- App tự kiểm tra bản mới, tải ngầm; bạn chỉ cần bấm **Khởi động lại để cập nhật**.
 - Có thể bấm **Kiểm tra cập nhật ngay** trong Cài đặt.
 
 ## Cài đặt & kết nối
@@ -36,4 +33,3 @@
 ## Lưu ý khi mở lần đầu (app chưa ký số)
 
 - **Windows:** SmartScreen báo cảnh báo → *More info* → *Run anyway*.
-- **macOS:** bấm chuột phải vào app → *Open* → *Open*. Nếu báo "đã hỏng", chạy `xattr -cr "/Applications/YouTrack Desktop.app"` trong Terminal.
