@@ -302,6 +302,7 @@ const HELP = {
   'người gây lỗi': 'PM/Trưởng nhóm điền sau khi phân tích nguyên nhân (chỉ với Bug).',
   'qa phụ trách': 'QA điền với Bug.', 'mức độ lỗi': 'QA điền với Bug.', 'môi trường lỗi': 'QA điền với Bug: Production hoặc Kiểm thử.',
 };
+let reqMap = null; // yêu cầu bắt buộc thật theo Loại việc, dò từ server (null = chưa có / không dò được → dùng quy tắc có sẵn)
 let projTemplate = '', autoDesc = ''; // mô tả mẫu của dự án (lấy từ draft của YouTrack) và đoạn đang được app tự điền
 const BUG_TEMPLATE = 'Các bước tái hiện:\n\n1. …\n2. …\n\nKết quả thực tế:\n\n…\n\nKết quả mong muốn:\n\n…\n\n(Kèm ảnh/video nếu có)';
 
@@ -401,11 +402,19 @@ function setAutoDesc(text) {
   autoDesc = descEd.getMarkdown(); // dạng đã chuẩn hóa, để so sánh đúng với nội dung người dùng chưa sửa
 }
 
+// Yêu cầu bắt buộc của loại việc đang chọn theo server (nếu đã dò được)
+const reqNow = () => { const t = ctl('Loại việc')?.value; return reqMap && reqMap[t] ? reqMap[t] : null; };
+const isReq = f => { const r = reqNow(); return f.required || (r ? r.fields.some(n => norm(n) === norm(f.name)) : forced(f) && !(norm(f.name) === 'estimation' && ($('#n-isparent').checked || ctl('Loại việc')?.value === 'Bug'))); };
+
 // Gợi ý theo Loại việc / dự án (Bug, việc cha, GAME)
 function refreshHint() {
   const tp = ctl('Loại việc'), type = tp ? tp.value : '', lines = [];
-  const est = ctl('Estimation')?.parentElement?.firstChild;
-  if (est && est.nodeType === 3) est.nodeValue = 'Estimation' + (type === 'Bug' || $('#n-isparent').checked ? '' : ' *');
+  projFields.forEach((f, i) => { // dấu * theo yêu cầu thật của server
+    const t = $('#n-fields [data-i="' + i + '"]')?.parentElement?.firstChild;
+    if (t && t.nodeType === 3) t.nodeValue = f.name + (isReq(f) ? ' *' : '');
+  });
+  const sv = reqNow();
+  if (sv) lines.push('Theo hệ thống YouTrack, loại "' + type + '" bắt buộc: ' + sv.fields.join(', ') + (sv.notes.length ? '; ' + sv.notes.join('; ') : '') + '.');
   if (type === 'Bug') {
     lines.push('Báo lỗi: mô tả ghi đủ các bước tái hiện, kết quả thực tế, kết quả mong muốn, kèm ảnh hoặc video. Điền Mức độ lỗi, Môi trường lỗi, QA phụ trách (QA điền); Estimation không bắt buộc; Người gây lỗi do PM/Trưởng nhóm điền sau. Tạo trong đúng dự án của sản phẩm bị lỗi.');
     setAutoDesc(BUG_TEMPLATE);
@@ -423,7 +432,9 @@ async function loadFields() {
     const [fields, me] = await Promise.all([api.projectFields($('#n-project').value), api.getMe().catch(() => null)]);
     newMe = me;
     projFields = fields;
-    projTemplate = '';
+    projTemplate = ''; reqMap = null;
+    const pid = $('#n-project').value;
+    api.projectRequirements(pid).then(map => { if (pid === $('#n-project').value) { reqMap = map && Object.keys(map).length ? map : null; refreshHint(); } }).catch(() => {}); // dò field bắt buộc từ server, chạy nền
     api.projectTemplate($('#n-project').value).then(t => { projTemplate = t || ''; refreshHint(); }).catch(() => {}); // mô tả mẫu như web, tải song song
     box.replaceChildren(...fields.map((f, i) => fieldEl(f, i)));
     const tp = ctl('Loại việc');
@@ -481,8 +492,18 @@ async function validateNew(fields) {
   const errs = [], val = n => fields.find(f => norm(f.name) === norm(n))?.value;
   const empty = v => v == null || v === '' || (Array.isArray(v) && !v.length);
   const isParent = $('#n-isparent').checked, type = val('Loại việc');
-  const need = ['Loại việc', 'Assignee', 'Hạn', ...(isParent || type === 'Bug' ? [] : ['Estimation'])];
-  if (type === 'Bug') need.push('Mức độ lỗi', 'Môi trường lỗi', 'QA phụ trách');
+  const sv = reqMap && reqMap[type];
+  let need;
+  if (sv) need = sv.fields.filter(n => !(isParent && norm(n) === 'estimation')); // đã đồng bộ từ server
+  else {
+    need = ['Loại việc', 'Assignee', 'Hạn', ...(isParent || type === 'Bug' ? [] : ['Estimation'])];
+    if (type === 'Bug') need.push('Mức độ lỗi', 'Môi trường lỗi', 'QA phụ trách');
+  }
+  for (const note of sv?.notes || []) { // yêu cầu dạng văn bản của workflow: tiêu đề tối thiểu N ký tự, mô tả không để trống
+    const min = /tiêu đề.*?(\d+)\s*ký tự/i.exec(note);
+    if (min && $('#n-summary').value.trim().length < Number(min[1])) errs.push('Tiêu đề phải có ít nhất ' + min[1] + ' ký tự, ghi rõ làm gì cho hệ thống nào.');
+    if (/^mô tả/i.test(note) && descEd.isEmpty()) errs.push('Mô tả không được để trống (điền các mục trong khung mẫu).');
+  }
   for (const n of need) if (projFields.some(f => norm(f.name) === norm(n)) && empty(val(n))) errs.push('Thiếu trường bắt buộc: ' + n + '.');
   const due = val('Hạn');
   if (!empty(due) && !Rules.inWorkTime(due)) errs.push('Hạn phải nằm trong giờ làm việc (' + WORK_HOURS_TEXT + ').');

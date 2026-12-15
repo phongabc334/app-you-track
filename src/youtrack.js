@@ -6,6 +6,7 @@ const ISSUE_FIELDS =
 
 const log = require('./logger');
 let reqSeq = 0;
+const requirementsCache = new Map(); // projectId -> { at, map }
 const draftFieldsCache = new Map(); // projectId -> { at, list }
 
 class YouTrack {
@@ -43,7 +44,9 @@ class YouTrack {
       log.error('http', `← [r${rid}] ${res.status} ${method} /api${path} (${Date.now() - t0}ms)`, { response: text });
       let msg = text;
       try { msg = JSON.parse(text).error_description || JSON.parse(text).error || text; } catch {}
-      throw new Error(`YouTrack ${res.status}: ${String(msg).slice(0, 300)}`);
+      const err = new Error(`YouTrack ${res.status}: ${String(msg).slice(0, 300)}`);
+      try { err.body = JSON.parse(text); } catch { /* không phải JSON */ }
+      throw err;
     }
     const text = await res.text();
     log.info('http', `← [r${rid}] ${res.status} (${Date.now() - t0}ms, ${text.length} ký tự)`, text ? { response: text } : undefined);
@@ -263,6 +266,70 @@ class YouTrack {
     const list = [...byName.values()];
     draftFieldsCache.set(projectId, { at: Date.now(), list });
     return list;
+  }
+
+  // Đồng bộ field bắt buộc "thật" từ server (giống web): với mỗi Loại việc, tạo draft tạm rồi thử commit khi chưa có tiêu đề.
+  // Server (workflow của công ty) trả lỗi liệt kê những gì còn thiếu; field thiếu thì điền tạm rồi thử tiếp.
+  // Kết quả: { 'Bug': { fields: ['Assignee','Hạn','Mức độ lỗi',…], notes: ['tiêu đề cụ thể hơn (ít nhất 15 ký tự…)', 'mô tả…'] }, … }
+  async requirements(projectId) {
+    const hit = requirementsCache.get(projectId);
+    if (hit && Date.now() - hit.at < 30 * 60e3) return hit.map;
+    const pf = await this.projectFields(projectId), byName = n => pf.find(f => f.name.toLowerCase() === String(n).toLowerCase());
+    const typeField = byName('Loại việc');
+    if (!typeField) return {};
+    const me = await this.me();
+    const sample = f => {
+      if (f.kind === 'user') return me.login;
+      if (f.kind === 'select') return f.options[0]?.value;
+      if (f.kind === 'datetime') { const d = new Date(); d.setDate(d.getDate() + 3); while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() + 1); d.setHours(10, 0, 0, 0); return d.getTime(); }
+      if (f.kind === 'date') return Date.now();
+      if (f.kind === 'period') return '1h';
+      if (f.kind === 'number') return 1;
+      return 'x';
+    };
+    const splitTop = s => { // tách theo dấu phẩy nằm ngoài ngoặc
+      const out = []; let depth = 0, cur = '';
+      for (const ch of s) {
+        if (ch === '(') depth++; else if (ch === ')') depth = Math.max(0, depth - 1);
+        if (ch === ',' && !depth) { out.push(cur.trim()); cur = ''; } else cur += ch;
+      }
+      if (cur.trim()) out.push(cur.trim());
+      return out.map(x => x.replace(/\.$/, '')).filter(Boolean);
+    };
+    const map = {};
+    for (const type of typeField.options.map(o => o.value)) {
+      const d = await this.req('/users/me/drafts', { method: 'POST', query: { fields: 'id' }, body: { project: { id: projectId } } });
+      const fields = [typeField.name], notes = [];
+      try {
+        await this.req('/issues/' + d.id, { method: 'POST', query: { fields: 'id' }, body: { customFields: [this.buildField({ name: typeField.name, ft: typeField.ft, value: type })] } });
+        for (let i = 0; i < 15; i++) {
+          let res;
+          try { // summary rỗng nên server không thể tạo issue thật; nếu lỡ tạo được thì xóa ngay
+            res = await this.req('/issues', { method: 'POST', query: { draftId: d.id, fields: 'id' }, body: { summary: '' } });
+            if (res?.id) await this.req('/issues/' + res.id, { method: 'DELETE' }).catch(() => {});
+            break;
+          } catch (e) {
+            const j = e.body || {};
+            if (j.error === 'Field required' && j.error_field) {
+              const f = byName(j.error_field);
+              if (!fields.includes(j.error_field)) fields.push(j.error_field);
+              if (!f) break;
+              await this.req('/issues/' + d.id, { method: 'POST', query: { fields: 'id' }, body: { customFields: [this.buildField({ name: f.name, ft: f.ft, value: sample(f) })] } });
+              continue;
+            }
+            const m = /còn thiếu:\s*([\s\S]*)$/i.exec(j.error_description || '');
+            if (m) for (const item of splitTop(m[1])) { const f = byName(item); if (f) { if (!fields.includes(f.name)) fields.push(f.name); } else notes.push(item); }
+            else if (j.error_description) log.info('requirements', 'Lỗi không phân tích được: ' + j.error_description);
+            break;
+          }
+        }
+      } catch (e) { log.warn('requirements', `Dò loại "${type}" lỗi: ${e.message}`); }
+      finally { await this.req('/issues/' + d.id, { method: 'DELETE' }).catch(() => {}); }
+      map[type] = { fields, notes };
+    }
+    log.info('requirements', 'Yêu cầu bắt buộc theo server', map);
+    requirementsCache.set(projectId, { at: Date.now(), map });
+    return map;
   }
 
   // Mô tả mẫu của dự án: giống web, tạo một draft rỗng (workflow của công ty tự điền mô tả/field mặc định), đọc rồi xóa draft đó.

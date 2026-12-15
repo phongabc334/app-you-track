@@ -283,6 +283,7 @@ ipcMain.handle('comment:delete', (_e, id, cid) => client().deleteComment(id, cid
 ipcMain.handle('comment:react', (_e, id, cid, emoji) => client().addReaction(id, cid, emoji));
 ipcMain.handle('comment:unreact', (_e, id, cid, rid) => client().removeReaction(id, cid, rid));
 ipcMain.handle('projects:list', () => client().projects());
+ipcMain.handle('projects:requirements', (_e, id) => client().requirements(id).catch(e => { log.error('requirements', e.message); return null; }));
 ipcMain.handle('projects:template', (_e, id) => client().draftTemplate(id).catch(() => ''));
 ipcMain.handle('projects:fields', (_e, id) => client().projectFields(id));
 ipcMain.handle('me:get', async () => { if (!me) me = await client().me(); return me; });
