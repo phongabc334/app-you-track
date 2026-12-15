@@ -4,6 +4,9 @@ const ISSUE_FIELDS =
   'customFields($type,name,value($type,name,login,fullName,presentation,minutes)),' +
   'comments(created,author(login)),links(direction,linkType(name),issues(id))';
 
+const log = require('./logger');
+let reqSeq = 0;
+
 class YouTrack {
   constructor({ baseUrl, token, dueField = 'Due Date', stateField = 'State', dueTime = '17:30' }) {
     this.dueTime = dueTime;
@@ -16,23 +19,33 @@ class YouTrack {
   async req(path, { method = 'GET', body, query, form } = {}) {
     if (!this.baseUrl || !this.token) throw new Error('Chưa cấu hình URL hoặc token YouTrack.');
     const qs = query ? '?' + new URLSearchParams(query) : '';
-    const res = await fetch(`${this.baseUrl}/api${path}${qs}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${this.token}`,
-        Accept: 'application/json',
-        ...(form ? {} : { 'Content-Type': 'application/json' }), // multipart: để fetch tự đặt boundary
-      },
-      body: form || (body ? JSON.stringify(body) : undefined),
-      signal: AbortSignal.timeout(form ? 180000 : 20000),
-    });
+    const rid = ++reqSeq, t0 = Date.now();
+    log.info('http', `→ [r${rid}] ${method} /api${path}${qs}`, form ? { body: '<multipart/form-data>' } : body ? { body } : undefined);
+    let res;
+    try {
+      res = await fetch(`${this.baseUrl}/api${path}${qs}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${this.token}`,
+          Accept: 'application/json',
+          ...(form ? {} : { 'Content-Type': 'application/json' }), // multipart: để fetch tự đặt boundary
+        },
+        body: form || (body ? JSON.stringify(body) : undefined),
+        signal: AbortSignal.timeout(form ? 180000 : 20000),
+      });
+    } catch (e) {
+      log.error('http', `✗ [r${rid}] ${method} /api${path} lỗi mạng sau ${Date.now() - t0}ms: ${e.message}`);
+      throw e;
+    }
     if (!res.ok) {
       const text = await res.text().catch(() => '');
+      log.error('http', `← [r${rid}] ${res.status} ${method} /api${path} (${Date.now() - t0}ms)`, { response: text });
       let msg = text;
       try { msg = JSON.parse(text).error_description || JSON.parse(text).error || text; } catch {}
       throw new Error(`YouTrack ${res.status}: ${String(msg).slice(0, 300)}`);
     }
     const text = await res.text();
+    log.info('http', `← [r${rid}] ${res.status} (${Date.now() - t0}ms, ${text.length} ký tự)`, text ? { response: text } : undefined);
     return text ? JSON.parse(text) : null; // một số API trả body rỗng
   }
 
@@ -194,6 +207,7 @@ class YouTrack {
   }
 
   async createTask({ projectId, summary, description, fields = [], assignMe = false, parentKey = '', files = [] }) {
+    log.info('createTask', 'Bước 1/4: tạo task', { projectId, summary, fields: fields.map(f => `${f.name}=${JSON.stringify(f.value)}`), assignMe, parentKey, files: files.map(f => f.name) });
     const customFields = fields.filter(f => f.value != null && f.value !== '' && !(Array.isArray(f.value) && !f.value.length)).map(f => this.buildField(f));
     const issue = await this.req('/issues', {
       method: 'POST',
@@ -201,10 +215,15 @@ class YouTrack {
       body: { project: { id: projectId }, summary, description: description || '', customFields },
     });
     // Task đã tạo thì không rollback: các bước sau lỗi thì gom lại và báo rõ mã task đã tạo
+    log.info('createTask', 'Đã tạo ' + issue.idReadable);
     const problems = [];
+    if (assignMe) log.info('createTask', 'Bước 2/4: giao cho tôi');
     if (assignMe) try { await this.command(issue.id, 'for me'); } catch (e) { problems.push(`chưa giao được cho bạn (${e.message})`); }
+    log.info('createTask', 'Bước 3/4: gắn việc cha / Bước 4/4: đính kèm file');
     if (parentKey) try { await this.command(issue.id, 'subtask of ' + parentKey); } catch (e) { problems.push(`chưa gắn được vào việc cha ${parentKey} (${e.message})`); }
     for (const f of files) try { await this.uploadAttachment(issue.id, f); } catch (e) { problems.push(`chưa tải lên được file "${f.name}" (${e.message})`); }
+    if (problems.length) log.error('createTask', 'Các bước sau khi tạo bị lỗi', { key: issue.idReadable, problems });
+    else log.info('createTask', 'Hoàn tất ' + issue.idReadable);
     if (problems.length) throw new Error(`Đã tạo ${issue.idReadable} nhưng ${problems.join('; ')}`);
     return issue;
   }

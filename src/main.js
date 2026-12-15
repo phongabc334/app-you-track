@@ -1,7 +1,26 @@
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, shell, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, shell, nativeImage, screen, dialog } = require('electron');
+const log = require('./logger');
 const path = require('path');
 const fs = require('fs');
 const store = require('./store');
+
+// Ghi log mọi lệnh từ giao diện: tên lệnh, tham số (đã giấu token/rút gọn), kết quả hoặc lỗi, thời gian.
+{
+  const handle = ipcMain.handle.bind(ipcMain);
+  let n = 0;
+  ipcMain.handle = (ch, fn) => handle(ch, async (e, ...args) => {
+    const id = ++n, t0 = Date.now();
+    log.info('ipc', `→ [i${id}] ${ch}`, args.length ? { args } : undefined);
+    try {
+      const r = await fn(e, ...args);
+      log.info('ipc', `← [i${id}] ${ch} OK (${Date.now() - t0}ms)`, r === undefined ? undefined : { result: r });
+      return r;
+    } catch (err) {
+      log.error('ipc', `✗ [i${id}] ${ch} LỖI (${Date.now() - t0}ms): ${err.message}`);
+      throw err;
+    }
+  });
+}
 const { YouTrack, deadlineOf } = require('./youtrack');
 const { evaluate, diffEvents } = require('./notifier');
 const R = require('./rules');
@@ -132,15 +151,17 @@ async function runChecks(c, tasks) {
   let mentions = null;
   if (cfg.notifyEvents) mentions = await c.queryTasks('mentions: me #Unresolved').catch(() => null);
   const list = evaluate({ cfg, tasks, memo, now });
+  log.info('check', `Kiểm tra: ${tasks.length} task đang mở, ${mentions ? mentions.length : '-'} mention, ${list.length} cảnh báo định kỳ`, { alerts: list.map(a => a.title) });
   if (cfg.notifyEvents) {
     const r = diffEvents({ tasks, mentions, seen, me: me?.login, cfg });
     seen = r.seen;
     saveJson('seen.json', seen);
+    log.info('check', `Sự kiện mới: ${r.alerts.length}`, { alerts: r.alerts.map(a => a.title + ' | ' + a.body.split('\n')[0]) });
     // sự kiện ngoài giờ làm việc (hoặc đang nghỉ phép) thì gom lại, báo khi vào giờ làm việc kế tiếp
     if (cfg.eventsOnlyWorkHours && (!R.inWorkTime(now.getTime()) || R.onLeave(cfg, now.getTime()))) pendingEvents.push(...r.alerts);
     else { list.push(...pendingEvents, ...r.alerts); pendingEvents = []; }
   }
-  list.forEach(fire);
+  list.forEach(a => { log.info('alert', 'Phát thông báo: ' + a.title); fire(a); });
 }
 
 // Nếu tên field hạn chót đang cấu hình không tồn tại, tự chọn field ngày/giờ có tên giống due/hạn/deadline và lưu lại.
@@ -172,12 +193,14 @@ async function refresh({ silent = false } = {}) {
   try {
     const c = client();
     await ensureDueField(c);
+    log.info('refresh', `Làm mới (${silent ? 'im lặng' : 'có kiểm tra thông báo'})`);
     const tasks = await c.myTasks();
     cache = { tasks, error: null, at: Date.now() };
     live?.sync();
     if (!silent) await runChecks(c, tasks);
     else syncSeen(tasks);
   } catch (e) {
+    log.error('refresh', 'Làm mới lỗi: ' + e.message);
     cache = { ...cache, error: e.message, at: Date.now() }; // giữ dữ liệu cũ, không báo "chưa có task" khi lỗi mạng
   }
   const over = cache.tasks.filter(t => t.due != null && deadlineOf(t.due) < Date.now()).length;
@@ -201,6 +224,7 @@ ipcMain.handle('settings:get', () => publicCfg());
 ipcMain.handle('settings:save', async (_e, input) => {
   const { token, hasToken, ...rest } = input;
   cfg = { ...cfg, ...rest };
+  log.setEnabled(cfg.debugLog);
   if (token) store.setToken(cfg, token);
   store.save(cfg);
   me = null; statesCache = null; dueChecked = false;
@@ -237,6 +261,16 @@ ipcMain.handle('tasks:create', async (_e, data) => {
   }
   return cache;
 });
+ipcMain.handle('log:info', () => ({ enabled: log.isEnabled(), dir: log.dir(), files: log.files().length, bytes: log.size() }));
+ipcMain.handle('log:export', async () => {
+  const r = await dialog.showSaveDialog(win, { title: 'Lưu file log', defaultPath: `youtrack-desktop-log-${new Date().toLocaleDateString('sv-SE')}.txt`, filters: [{ name: 'Log', extensions: ['txt', 'log'] }] });
+  if (r.canceled || !r.filePath) return null;
+  log.exportTo(r.filePath);
+  return r.filePath;
+});
+ipcMain.handle('log:open', () => shell.openPath(log.dir()));
+ipcMain.handle('log:clear', () => { log.clear(); return true; });
+ipcMain.on('log:client', (_e, level, msg) => (level === 'error' ? log.error : log.info)('ui', String(msg).slice(0, 2000)));
 ipcMain.handle('tasks:detail', (_e, id) => client().detail(id));
 ipcMain.handle('tasks:comment', (_e, id, text) => client().addComment(id, text));
 ipcMain.handle('comment:update', (_e, id, cid, text) => client().updateComment(id, cid, text));
@@ -259,6 +293,9 @@ app.on('window-all-closed', () => {});
 
 app.whenReady().then(async () => {
   cfg = store.load();
+  log.init(app.getPath('userData'), cfg.debugLog);
+  process.on('uncaughtException', e => log.error('main', 'uncaughtException: ' + (e.stack || e.message)));
+  process.on('unhandledRejection', e => log.error('main', 'unhandledRejection: ' + (e?.stack || e)));
   seen = loadJson('seen.json', null);
   createWindow();
   tray = new Tray(icon().resize({ width: 16, height: 16 }));

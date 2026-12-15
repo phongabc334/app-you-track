@@ -108,6 +108,16 @@
         <div class="actions"><input id="lv-from" type="date"> → <input id="lv-to" type="date"><button type="button" id="lv-add">Thêm</button></div>
         <ul id="lv-list" class="plainlist"></ul>
 
+        <h3>Nhật ký (log) để dò lỗi</h3>
+        <label class="row"><input id="s-debuglog" type="checkbox"> Ghi log chi tiết: các bước thực hiện theo thứ tự, request/response gửi tới YouTrack (token được giấu). Bật khi cần dò lỗi, nhớ bấm Lưu.</label>
+        <div class="actions">
+          <button type="button" id="log-export">Tải log về…</button>
+          <button type="button" id="log-open">Mở thư mục log</button>
+          <button type="button" id="log-clear">Xóa log</button>
+          <span id="log-info"></span>
+        </div>
+        <small>Log lưu tối đa 7 ngày, mỗi ngày một file (tối đa 20 MB). Lỗi luôn được ghi kể cả khi tắt ghi chi tiết. Nội dung log có thể chứa tiêu đề/mô tả task, hãy cân nhắc trước khi gửi cho người khác.</small>
+
         <div class="actions">
           <button type="button" id="s-test">Kiểm tra kết nối</button>
           <button class="primary">Lưu</button>

@@ -1,5 +1,7 @@
 // Cập nhật tức thì giống giao diện web YouTrack: đăng ký danh sách task qua SSE (api/eventSourceBus).
 // Máy chủ đẩy sự kiện ngay khi task trong danh sách bị sửa; có sự kiện thì gọi onChange (đã gộp trong vài giây).
+const log = require('./logger');
+
 class Live {
   constructor({ getClient, getIds, onChange, onState = () => {}, debounceMs = 2000 }) {
     Object.assign(this, { getClient, getIds, onChange, onState, debounceMs });
@@ -43,6 +45,7 @@ class Live {
         headers: { Authorization: 'Bearer ' + c.token, Accept: 'text/event-stream' }, signal: ctrl.signal,
       });
       if (!res.ok) throw new Error('sse ' + res.status);
+      log.info('sse', `Đã kết nối SSE, theo dõi ${ids.length} task`);
       this.onState(true);
       this.retry = 0;
       // máy chủ ping mỗi ~30 giây; im lặng quá 75 giây thì coi như đứt và kết nối lại
@@ -54,9 +57,10 @@ class Live {
         if (done) break;
         arm();
         const text = dec.decode(value);
+        log.info('sse', 'Nhận dữ liệu', { raw: text });
         if (/data:/.test(text.replace(/event: ping\ndata:[^\n]*\n\n/g, ''))) this.bump();
       }
-    } catch { /* lỗi mạng / bị hủy: thử lại bên dưới */ }
+    } catch (e) { log.info('sse', 'SSE ngắt/lỗi: ' + (e.message || e) + ' → sẽ kết nối lại'); }
     clearTimeout(ping);
     this.running = false;
     this.onState(false);

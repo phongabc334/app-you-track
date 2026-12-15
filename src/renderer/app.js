@@ -526,7 +526,7 @@ const map = {
 const checks = {
   notifyNoTask: '#s-nonotask', notifyDue: '#s-notifydue', autoStart: '#s-auto', popupAlerts: '#s-popup', notifyEvents: '#s-events', notifyNewTask: '#s-newtask', notifyBug: '#s-bug', notifyReopen: '#s-reopen',
   notifyDueChange: '#s-duechg', notifyComment: '#s-comment', eventsOnlyWorkHours: '#s-evwh',
-  notifyBriefing: '#s-brief', notifyStale: '#s-stale',
+  notifyBriefing: '#s-brief', notifyStale: '#s-stale', debugLog: '#s-debuglog',
 };
 
 function renderLeave() {
@@ -595,3 +595,21 @@ setInterval(render, 60e3); // cập nhật nhãn quá hạn theo thời gian
   if (!settings.hasToken) $$('nav button')[2].click();
   else api.listStates().then(s => { states = s; render(); });
 })();
+
+// ---------- Log ----------
+async function refreshLogInfo() {
+  try {
+    const i = await api.logInfo();
+    const size = i.bytes >= 1048576 ? (i.bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(i.bytes / 1024)) + ' KB';
+    $('#log-info').textContent = i.files + ' file, ' + size + ' · đang ' + (i.enabled ? 'GHI CHI TIẾT' : 'chỉ ghi lỗi');
+  } catch { /* chưa sẵn sàng */ }
+}
+$('#log-export').onclick = async () => {
+  try { const p = await api.logExport(); $('#s-msg').textContent = p ? 'Đã lưu log: ' + p : ''; } catch (e) { $('#s-msg').textContent = 'Lỗi: ' + clean(e); }
+};
+$('#log-open').onclick = () => api.logOpen();
+$('#log-clear').onclick = async () => { if (confirm('Xóa toàn bộ file log?')) { await api.logClear(); refreshLogInfo(); } };
+$$('nav button').forEach(b => b.addEventListener('click', () => b.dataset.tab === 'settings' && refreshLogInfo()));
+// lỗi JavaScript trong giao diện cũng ghi vào log
+window.addEventListener('error', e => api.logClient('error', 'JS error: ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+window.addEventListener('unhandledrejection', e => api.logClient('error', 'Promise lỗi: ' + (e.reason?.message || e.reason)));

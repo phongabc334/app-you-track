@@ -17,6 +17,7 @@ const DEFAULTS = {
   notifyDue: true,
   autoStart: false,
   v2: false,
+  debugLog: false, // ghi log chi tiết (bước thực hiện, request/response) để dò lỗi
   stateField: 'State',
   popupAlerts: true,
   snoozeMinutes: 30,
