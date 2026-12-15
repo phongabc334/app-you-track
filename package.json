@@ -6,8 +6,8 @@
   "scripts": {
     "start": "electron .",
     "icon": "node scripts/make-icon.js",
-    "dist": "electron-builder --win nsis",
-    "dist:mac": "electron-builder --mac dmg zip"
+    "dist": "electron-builder --win nsis --publish never",
+    "dist:mac": "electron-builder --mac dmg zip --publish never"
   },
   "devDependencies": {
     "electron": "^33.0.0",
@@ -49,5 +49,6 @@
     "dmg": {
       "sign": false
     }
-  }
+  },
+  "author": "phongabc334"
 }
