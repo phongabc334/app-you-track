@@ -1,13 +1,13 @@
 {
   "name": "youtrack-desktop",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Ứng dụng (Windows/macOS) quản lý task YouTrack kèm nhắc nhở deadline",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
     "icon": "node scripts/make-icon.js",
     "dist": "electron-builder --win nsis --publish never",
-    "dist:mac": "electron-builder --mac dmg zip --publish never"
+    "dist:mac": "electron-builder --mac --arm64 --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^33.0.0",
