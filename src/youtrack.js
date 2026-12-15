@@ -6,6 +6,7 @@ const ISSUE_FIELDS =
 
 const log = require('./logger');
 let reqSeq = 0;
+const draftFieldsCache = new Map(); // projectId -> { at, list }
 
 class YouTrack {
   constructor({ baseUrl, token, dueField = 'Due Date', stateField = 'State', dueTime = '17:30' }) {
@@ -164,18 +165,7 @@ class YouTrack {
       });
       list = (issues[0]?.customFields || []).map(c => c.projectCustomField).filter(Boolean);
     }
-    if (!list.length) { // dự án chưa có task nào để lấy mẫu: lấy field từ draft tạm (cách web làm), kèm giá trị mặc định do workflow đặt
-      const d = await this.req('/users/me/drafts', {
-        method: 'POST', body: { project: { id: projectId } },
-        query: { fields: 'id,customFields(value(name,login),projectCustomField(' + PCF + '))' },
-      });
-      try {
-        list = (d.customFields || []).filter(c => c.projectCustomField).map(c => {
-          const v = [].concat(c.value ?? []).filter(Boolean);
-          return { ...c.projectCustomField, defaultValues: v.length ? v : c.projectCustomField.defaultValues };
-        });
-      } finally { if (d?.id) await this.req('/issues/' + d.id, { method: 'DELETE' }).catch(() => {}); }
-    }
+    if (!list.length) list = await this.fieldsFromDraft(projectId, PCF);
     const out = [];
     for (const f of list) {
       const ft = f.field?.fieldType?.id || '';
@@ -238,6 +228,41 @@ class YouTrack {
     else log.info('createTask', 'Hoàn tất ' + issue.idReadable);
     if (problems.length) throw new Error(`Đã tạo ${issue.idReadable} nhưng ${problems.join('; ')}`);
     return issue;
+  }
+
+  // Dự án chưa có task nào để lấy mẫu: dùng draft tạm. Workflow chỉ hiện field hợp với Loại việc/Trạng thái hiện tại
+  // (vd. Mức độ lỗi chỉ khi là Bug), nên thử lần lượt từng Loại việc và Trạng thái rồi gộp lại để form có đủ field.
+  async fieldsFromDraft(projectId, PCF) {
+    const hit = draftFieldsCache.get(projectId);
+    if (hit && Date.now() - hit.at < 10 * 60e3) return hit.list;
+    const FIELDS = 'id,customFields(name,value(name,login),projectCustomField(' + PCF + '))';
+    const d = await this.req('/users/me/drafts', { method: 'POST', body: { project: { id: projectId } }, query: { fields: FIELDS } });
+    const byName = new Map();
+    const take = (draft, first) => {
+      for (const c of draft.customFields || []) {
+        if (!c.projectCustomField || byName.has(c.name)) continue;
+        const v = [].concat(c.value ?? []).filter(Boolean);
+        byName.set(c.name, { ...c.projectCustomField, defaultValues: first && v.length ? v : c.projectCustomField.defaultValues });
+      }
+    };
+    try {
+      take(d, true);
+      const optionsOf = n => (byName.get(n)?.bundle?.values || []).map(v => v.name);
+      const stateName = [...byName.values()].find(f => f.field?.fieldType?.id === 'state[1]')?.field.name;
+      const tries = [
+        ...optionsOf('Loại việc').map(v => ['Loại việc', 'SingleEnumIssueCustomField', v]),
+        ...(stateName ? optionsOf(stateName).map(v => [stateName, 'StateIssueCustomField', v]) : []),
+      ];
+      for (const [name, $type, value] of tries) {
+        try {
+          const r = await this.req('/issues/' + d.id, { method: 'POST', query: { fields: FIELDS }, body: { customFields: [{ name, $type, value: { name: value } }] } });
+          take(r, false);
+        } catch (e) { log.warn('draft', `Không thử được ${name}=${value}: ${e.message}`); }
+      }
+    } finally { if (d?.id) await this.req('/issues/' + d.id, { method: 'DELETE' }).catch(() => {}); }
+    const list = [...byName.values()];
+    draftFieldsCache.set(projectId, { at: Date.now(), list });
+    return list;
   }
 
   // Mô tả mẫu của dự án: giống web, tạo một draft rỗng (workflow của công ty tự điền mô tả/field mặc định), đọc rồi xóa draft đó.
