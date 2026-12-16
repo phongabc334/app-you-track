@@ -419,4 +419,13 @@
   'settings.stateRep': 'tôi báo cáo',
   'settings.stateQa': 'tôi là QA phụ trách',
   'settings.stateWhich': 'Chỉ báo khi chuyển sang trạng thái (không chọn = báo mọi trạng thái):',
+  'notify.watchCommentTitle': 'Có comment mới ở việc bạn báo cáo / làm QA',
+  'settings.commentRep': 'báo cả comment ở việc tôi báo cáo',
+  'settings.commentQa': 'báo cả comment ở việc tôi là QA phụ trách',
+  'notify.connLostTitle': 'Mất kết nối YouTrack',
+  'notify.connLostBody': 'Không lấy được dữ liệu từ YouTrack ({0}). Trong lúc này bạn sẽ không nhận được cảnh báo, hãy kiểm tra mạng.',
+  'notify.connAuthBody': 'Token YouTrack không hợp lệ hoặc đã hết hạn nên app không lấy được dữ liệu. Hãy tạo token mới và nhập lại trong Cài đặt.',
+  'notify.connBackTitle': 'Đã kết nối lại YouTrack',
+  'notify.connBackBody': 'App đã kiểm tra và nhắc việc bình thường trở lại.',
+  'notify.digestTitle': 'Bạn có {0} thông báo mới',
 });

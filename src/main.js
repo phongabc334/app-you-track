@@ -44,7 +44,35 @@ const saveJson = (n, v) => { fs.mkdirSync(app.getPath('userData'), { recursive: 
 const POLL_MS = 30e3;
 const { Live } = require('./live');
 let live = null;
-let pendingEvents = []; // sự kiện xảy ra ngoài giờ làm việc, chờ báo
+let pendingEvents = []; // sự kiện xảy ra ngoài giờ làm việc, chờ báo (lưu pending.json để không mất khi tắt app)
+let secondaryAt = 0; // lần gần nhất hỏi các truy vấn phụ (mention, QA, việc báo cáo…)
+const SECONDARY_MS = 60e3; // truy vấn phụ không cần nhanh như danh sách chính: 1 phút/lần
+const savePending = () => saveJson('pending.json', pendingEvents);
+const EVENT_KEEP_MS = 8 * 3600e3, PENDING_KEEP_MS = 3 * 864e5, DIGEST_OVER = 5;
+let watchIds = []; // id các việc báo cáo / QA đang theo dõi (để SSE báo ngay khi chúng đổi)
+let failCount = 0, connAlerted = false; // mất kết nối YouTrack liên tục
+function saveMemo() { // nhớ việc đã nhắc / snooze để mở lại app không nhắc lại từ đầu
+  const now = Date.now();
+  for (const [k, v] of memo) if (v < now - 864e5) memo.delete(k);
+  while (memo.size > 3000) memo.delete(memo.keys().next().value);
+  saveJson('memo.json', [...memo]);
+}
+// nhiều sự kiện cùng lúc (vd sáng đầu giờ) thì gom thành một bản tóm tắt thay vì bật cả loạt popup
+function digest(list) {
+  list = list.filter(a => !a.at || Date.now() - a.at < PENDING_KEEP_MS);
+  if (list.length <= DIGEST_OVER) return list;
+  return [{ title: tr('notify.digestTitle', list.length), body: list.map(a => '• ' + a.title).join('\n'), tag: 'digest', event: true, snoozable: false, keys: [], at: Date.now(),
+    items: list.flatMap(a => a.items || []).filter((x, i, arr) => arr.findIndex(y => y.id === x.id) === i).slice(0, 5) }];
+}
+async function addCommentSnippets(c, list) { // kèm đoạn trích comment vào thông báo comment
+  for (const a of list) {
+    if (a.tag !== 'comment' && a.tag !== 'watchcomment') continue;
+    for (const it of a.items || []) {
+      const snip = await c.lastCommentText(it.id).catch(() => '');
+      if (snip) a.body = a.body.split('\n').flatMap(l => (l.startsWith(it.key + ':') ? [l, '   “' + snip + '”'] : [l])).join('\n');
+    }
+  }
+}
 let seen = null;   // ảnh chụp để phát hiện task/comment/mention mới
 
 const client = () => new YouTrack({
@@ -81,11 +109,25 @@ function createWindow() {
 // ---- cảnh báo: chỉ dùng popup của app (có nút Snooze / Xong), không dùng toast Windows để khỏi báo trùng ----
 let alerts = [], alertSeq = 0, alertWin = null, alertReady = false;
 
+function sweepAlerts() { // cảnh báo sự kiện không ai xem quá lâu thì tự gỡ, tránh chất đống
+  const keep = alerts.filter(a => !a.event || Date.now() - (a.at || Date.now()) < EVENT_KEEP_MS);
+  if (keep.length !== alerts.length) { alerts = keep; syncAlertWin(); }
+}
+
 function fire(a) {
+  a.at ||= Date.now();
+  // sự kiện (a.event) thì giữ đủ từng cái để không mất tin; cảnh báo định kỳ cùng loại thì thay bản cũ
+  if (a.event && alerts.some(x => x.title === a.title && x.body === a.body)) return;
   a.id = ++alertSeq;
-  alerts = alerts.filter(x => x.tag !== a.tag); // cảnh báo cùng loại thì thay bản cũ
+  if (!a.event) alerts = alerts.filter(x => x.tag !== a.tag);
   alerts.push(a);
   syncAlertWin();
+}
+
+function openTaskInApp(it) {
+  showWindow();
+  const send = () => win?.webContents.send('open:task', { id: it.id, key: it.key, summary: it.summary });
+  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send); else send();
 }
 
 function syncAlertWin() {
@@ -129,10 +171,11 @@ ipcMain.handle('alert:act', async (_e, { type, id, itemId }) => {
   const drop = () => { alerts = alerts.filter(x => x !== a); };
   if (type === 'snooze') {
     a.keys.forEach(k => memo.set(k, Date.now() + cfg.snoozeMinutes * 60e3));
+    saveMemo();
     drop();
   } else if (type === 'dismiss') drop();
   else if (type === 'openApp') { showWindow(); drop(); }
-  else if (type === 'openItem' && it) shell.openExternal(it.url);
+  else if (type === 'openItem' && it) openTaskInApp(it); // mở màn chi tiết ngay trong app
   else if (type === 'doneItem' && it) {
     await client().complete(it.id, cfg.doneState).catch(() => {});
     a.items = a.items.filter(x => x !== it);
@@ -145,33 +188,48 @@ ipcMain.handle('alert:act', async (_e, { type, id, itemId }) => {
 // ---- làm mới dữ liệu + kiểm tra điều kiện nhắc ----
 const push = () => win && !win.isDestroyed() && win.webContents.send('tasks:update', cache);
 
-async function runChecks(c, tasks) {
+async function runChecks(c, tasks, { full = false } = {}) {
   const now = new Date();
   if (!me) me = await c.me().catch(() => null);
   let mentions = null;
-  let testing = null, departed = null, watched = null;
+  let testing = null, departed = null, watched = null, carry = [];
   if (cfg.notifyEvents) {
-    mentions = await c.queryTasks('mentions: me #Unresolved').catch(() => null);
-    if (cfg.notifyTesting !== false) testing = await c.queryTasks('{QA phụ trách}: me #Testing #Unresolved').then(l => l.filter(t => /^testing$/i.test(t.state))).catch(() => null); // lọc lại theo trạng thái cho chắc
-    const open = new Set(tasks.map(t => t.key)), gone = (seen?.assigned || []).filter(k => !open.has(k)).slice(0, 30);
-    if (cfg.notifyState !== false) {
-      watched = await Promise.all(['reporter: me #Unresolved', '{QA phụ trách}: me #Unresolved'].map(q => c.queryTasks(q))).then(([a, b]) => [...new Map([...a, ...b].map(t => [t.key, t])).values()].filter(t => !open.has(t.key))).catch(() => null); // người báo cáo hoặc QA phụ trách
-      if (watched) for (const k of Object.keys(seen?.watch || {})) if (!open.has(k) && !watched.some(t => t.key === k) && !gone.includes(k)) gone.push(k);
+    // truy vấn phụ chỉ chạy mỗi SECONDARY_MS (hoặc khi bấm "Kiểm tra ngay"); lượt bỏ qua thì giữ nguyên mốc cũ
+    const secondary = full || Date.now() - secondaryAt >= SECONDARY_MS - 5e3; // trừ 5s để lượt 30s không bị trượt sang 90s
+    if (secondary) secondaryAt = Date.now();
+    const open = new Set(tasks.map(t => t.key)), gone = (seen?.assigned || []).filter(k => !open.has(k));
+    if (secondary) {
+      mentions = await c.queryTasks('mentions: me #Unresolved').catch(() => null);
+      if (cfg.notifyTesting !== false) testing = await c.queryTasks('{QA phụ trách}: me #Testing #Unresolved').then(l => l.filter(t => /^testing$/i.test(t.state))).catch(() => null); // lọc lại theo trạng thái cho chắc
+      if (cfg.notifyState !== false || cfg.notifyComment !== false) {
+        watched = await Promise.all(['reporter: me #Unresolved', '{QA phụ trách}: me #Unresolved'].map(q => c.queryTasks(q))).then(([a, b]) => [...new Map([...a, ...b].map(t => [t.key, t])).values()].filter(t => !open.has(t.key))).catch(() => null); // người báo cáo hoặc QA phụ trách
+        if (watched) for (const k of Object.keys(seen?.watch || {})) if (!open.has(k) && !watched.some(t => t.key === k) && !gone.includes(k)) gone.push(k);
+      }
     }
-    if (gone.length && cfg.notifyState !== false) departed = await c.queryTasks('issue id: ' + gone.join(', ')).catch(() => null);
+    if (gone.length && cfg.notifyState !== false) {
+      const ask = gone.slice(0, 30);
+      departed = await c.queryTasks('issue id: ' + ask.join(', ')).catch(() => null);
+      carry = departed ? gone.slice(30) : gone; // tra cứu lỗi (hoặc còn dư) thì giữ mốc để thử lại lượt sau, không làm mất thông báo
+    }
   }
   const list = evaluate({ cfg, tasks, memo, now });
   log.info('check', `Kiểm tra: ${tasks.length} task đang mở, ${mentions ? mentions.length : '-'} mention, ${list.length} cảnh báo định kỳ`, { alerts: list.map(a => a.title) });
   if (cfg.notifyEvents) {
-    const r = diffEvents({ tasks, mentions, testing, watched, departed, seen, me: me?.login, cfg });
+    const r = diffEvents({ tasks, mentions, testing, watched, departed, carry, seen, me: me?.login, cfg });
     seen = r.seen;
     saveJson('seen.json', seen);
+    if (watched) watchIds = watched.map(t => t.id);
+    r.alerts.forEach(a => { a.at = Date.now(); });
+    await addCommentSnippets(c, r.alerts);
     log.info('check', `Sự kiện mới: ${r.alerts.length}`, { alerts: r.alerts.map(a => a.title + ' | ' + a.body.split('\n')[0]) });
     // sự kiện ngoài giờ làm việc (hoặc đang nghỉ phép) thì gom lại, báo khi vào giờ làm việc kế tiếp
     if (cfg.eventsOnlyWorkHours && (!R.inWorkTime(now.getTime()) || R.onLeave(cfg, now.getTime()))) pendingEvents.push(...r.alerts);
-    else { list.push(...pendingEvents, ...r.alerts); pendingEvents = []; }
+    else { list.push(...digest([...pendingEvents, ...r.alerts])); pendingEvents = []; }
+    savePending();
   }
   list.forEach(a => { log.info('alert', 'Phát thông báo: ' + a.title); fire(a); });
+  saveMemo();
+  live?.sync(); // danh sách việc theo dõi có thể vừa đổi
 }
 
 // Nếu tên field hạn chót đang cấu hình không tồn tại, tự chọn field ngày/giờ có tên giống due/hạn/deadline và lưu lại.
@@ -188,13 +246,14 @@ async function ensureDueField(c) {
 }
 
 // Sau thao tác của chính mình (đổi hạn/trạng thái…), cập nhật mốc để không tự báo "hạn bị đổi" / "bị mở lại" cho thay đổi của mình
-function syncSeen(tasks) {
-  if (!seen?.meta) return;
-  for (const t of tasks) if (seen.meta[t.key]) seen.meta[t.key] = { state: t.state, due: t.due ?? null, reopen: t.reopen || 0 };
+function syncSeen(tasks, touchedId) {
+  if (!seen?.meta || !touchedId) return; // chỉ đúng task vừa thao tác; các task khác thay đổi bởi người khác vẫn phải báo
+  for (const t of tasks) if (t.id === touchedId && seen.meta[t.key]) seen.meta[t.key] = { state: t.state, due: t.due ?? null, reopen: t.reopen || 0 };
   saveJson('seen.json', seen);
 }
 
-async function refresh({ silent = false } = {}) {
+async function refresh({ silent = false, touched = null, full = false } = {}) {
+  sweepAlerts();
   if (!configured()) {
     cache = { tasks: [], error: tr('error.notConfigured'), at: Date.now() };
     push();
@@ -205,13 +264,21 @@ async function refresh({ silent = false } = {}) {
     await ensureDueField(c);
     log.info('refresh', `Làm mới (${silent ? 'im lặng' : 'có kiểm tra thông báo'})`);
     const tasks = await c.myTasks();
+    if (connAlerted) fire({ title: tr('notify.connBackTitle'), body: tr('notify.connBackBody'), tag: 'conn', keys: [], items: [], snoozable: false });
+    failCount = 0; connAlerted = false;
     cache = { tasks, error: null, at: Date.now() };
     live?.sync();
-    if (!silent) await runChecks(c, tasks);
-    else syncSeen(tasks);
+    if (!silent) await runChecks(c, tasks, { full });
+    else syncSeen(tasks, touched);
   } catch (e) {
     log.error('refresh', 'Làm mới lỗi: ' + e.message);
     cache = { ...cache, error: e.message, at: Date.now() }; // giữ dữ liệu cũ, không báo "chưa có task" khi lỗi mạng
+    // lỗi liên tục thì báo, kẻo người dùng tưởng app vẫn đang canh cảnh báo KI
+    if (++failCount >= 3 && !connAlerted) {
+      connAlerted = true;
+      fire({ title: tr('notify.connLostTitle'), tag: 'conn', keys: [], items: [], snoozable: false,
+        body: /401|403|unauthori[sz]ed|invalid_token/i.test(e.message) ? tr('notify.connAuthBody') : tr('notify.connLostBody', String(e.message).slice(0, 120)) });
+    }
   }
   paintTip();
   push();
@@ -235,7 +302,7 @@ function setLang(lang) {
 function paintTrayMenu() {
   tray?.setContextMenu(Menu.buildFromTemplate([
     { label: tr('tray.open'), click: showWindow },
-    { label: tr('tray.check'), click: () => refresh() },
+    { label: tr('tray.check'), click: () => refresh({ full: true }) },
     { type: 'separator' },
     { label: tr('tray.quit'), click: () => { quitting = true; app.quit(); } },
   ]));
@@ -281,14 +348,14 @@ ipcMain.handle('settings:test', async (_e, input) => {
 ipcMain.handle('tasks:get', () => cache);
 ipcMain.handle('tasks:refresh', () => refresh({ silent: true }));
 ipcMain.handle('tasks:query', (_e, q) => client().queryTasks(q));
-ipcMain.handle('tasks:done', async (_e, id) => { await client().complete(id, cfg.doneState); return refresh({ silent: true }); });
-ipcMain.handle('tasks:setDue', async (_e, id, date) => { await client().setDue(id, date); return refresh({ silent: true }); });
+ipcMain.handle('tasks:done', async (_e, id) => { await client().complete(id, cfg.doneState); return refresh({ silent: true, touched: id }); });
+ipcMain.handle('tasks:setDue', async (_e, id, date) => { await client().setDue(id, date); return refresh({ silent: true, touched: id }); });
 const projStatesCache = new Map(); // dự án -> danh sách trạng thái hợp lệ
 ipcMain.handle('tasks:states', async (_e, id, project) => {
   if (!projStatesCache.has(project)) projStatesCache.set(project, await client().issueStates(id));
   return projStatesCache.get(project);
 });
-ipcMain.handle('tasks:setState', async (_e, id, state) => { await client().setState(id, state); return refresh({ silent: true }); });
+ipcMain.handle('tasks:setState', async (_e, id, state) => { await client().setState(id, state); return refresh({ silent: true, touched: id }); });
 ipcMain.handle('tasks:create', async (_e, data) => {
   const before = new Set(cache.tasks.map(t => t.key));
   try { await client().createTask(data); } finally {
@@ -358,6 +425,8 @@ app.whenReady().then(async () => {
   process.on('uncaughtException', e => log.error('main', 'uncaughtException: ' + (e.stack || e.message)));
   process.on('unhandledRejection', e => log.error('main', 'unhandledRejection: ' + (e?.stack || e)));
   seen = loadJson('seen.json', null);
+  pendingEvents = loadJson('pending.json', []).filter(a => !a.at || Date.now() - a.at < PENDING_KEEP_MS);
+  for (const [k, v] of loadJson('memo.json', [])) memo.set(k, v);
   createWindow();
   updater.init({
     sendState: s => win && !win.isDestroyed() && win.webContents.send('update:state', s),
@@ -368,6 +437,6 @@ app.whenReady().then(async () => {
   paintTrayMenu();
   tray.on('click', showWindow);
   schedule();
-  live = new Live({ getClient: client, getIds: () => cache.tasks.map(t => t.id), onChange: () => configured() && refresh() });
+  live = new Live({ getClient: client, getIds: () => [...new Set([...cache.tasks.map(t => t.id), ...watchIds])], onChange: () => configured() && refresh({ full: true }) });
   await refresh();
 });

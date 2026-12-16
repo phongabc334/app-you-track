@@ -47,5 +47,6 @@ contextBridge.exposeInMainWorld('api', {
   logClient: (level, msg) => ipcRenderer.send('log:client', level, msg),
   listStates: call('states:list'),
   openUrl: call('open:url'),
+  onOpenTask: cb => ipcRenderer.on('open:task', (_e, t) => cb(t)),
   onTasks: cb => ipcRenderer.on('tasks:update', (_e, d) => cb(d)),
 });

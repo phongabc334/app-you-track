@@ -702,7 +702,7 @@ const map = {
 };
 const checks = {
   notifyNoTask: '#s-nonotask', notifyDue: '#s-notifydue', autoStart: '#s-auto', notifyEvents: '#s-events', notifyNewTask: '#s-newtask', notifyBug: '#s-bug', notifyReopen: '#s-reopen', notifyState: '#s-state', notifyStateMine: '#s-state-mine', notifyStateReporter: '#s-state-rep', notifyStateQA: '#s-state-qa', notifyTesting: '#s-testing',
-  notifyDueChange: '#s-duechg', notifyComment: '#s-comment', eventsOnlyWorkHours: '#s-evwh',
+  notifyDueChange: '#s-duechg', notifyComment: '#s-comment', notifyCommentReporter: '#s-comment-rep', notifyCommentQA: '#s-comment-qa', eventsOnlyWorkHours: '#s-evwh',
   notifyBriefing: '#s-brief', notifyStale: '#s-stale', debugLog: '#s-debuglog', autoUpdate: '#s-autoupdate',
 };
 
@@ -827,6 +827,7 @@ function showUpdate(s) {
   $('#update-later').onclick = () => { bar.dataset.hide = s.version + s.status; bar.hidden = true; };
 }
 api.onUpdate(showUpdate);
+api.onOpenTask(t => { $('header nav button[data-tab=tasks]').click(); openDetail(t); }); // bấm task trong popup thông báo
 api.updateState().then(s => {
   showUpdate(s);
   $('#upd-help').textContent = s.auto

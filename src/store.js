@@ -34,6 +34,8 @@ const DEFAULTS = {
   notifyReopen: true, // việc bị mở lại (Reopened)
   notifyDueChange: true, // hạn bị người khác đổi
   notifyComment: true, // comment mới / được @mention
+  notifyCommentReporter: true, // …cả ở việc mình báo cáo
+  notifyCommentQA: true, // …cả ở việc mình là QA phụ trách
   eventsOnlyWorkHours: true, // sự kiện xảy ra ngoài giờ làm việc thì gom lại, báo vào đầu giờ làm việc kế tiếp
   notifyBriefing: true,
   summaryTime: '17:00',

@@ -419,4 +419,13 @@
   'settings.stateRep': 'reported by me',
   'settings.stateQa': 'where I am QA in charge',
   'settings.stateWhich': 'Only when changing to status (none selected = all statuses):',
+  'notify.watchCommentTitle': 'New comment on a task you reported / are QA for',
+  'settings.commentRep': 'also comments on tasks I reported',
+  'settings.commentQa': 'also comments on tasks where I am QA',
+  'notify.connLostTitle': 'Lost connection to YouTrack',
+  'notify.connLostBody': 'Could not fetch data from YouTrack ({0}). You will not receive alerts until it reconnects; please check your network.',
+  'notify.connAuthBody': 'The YouTrack token is invalid or expired, so the app cannot fetch data. Create a new token and enter it in Settings.',
+  'notify.connBackTitle': 'Reconnected to YouTrack',
+  'notify.connBackBody': 'The app is checking and reminding normally again.',
+  'notify.digestTitle': 'You have {0} new notifications',
 });

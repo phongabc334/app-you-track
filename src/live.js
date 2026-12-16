@@ -36,7 +36,7 @@ class Live {
       const H = { Authorization: 'Bearer ' + c.token, Accept: 'application/json', 'Content-Type': 'application/json' };
       const sub = await fetch(c.baseUrl + '/api/issueListSubscription?fields=ticket', {
         method: 'POST', headers: H, signal: ctrl.signal,
-        body: JSON.stringify({ query: 'for: me #Unresolved', issues: ids.map(id => ({ id, matches: true })), subscribe: true }),
+        body: JSON.stringify({ query: 'for: me or reporter: me or {QA phụ trách}: me', issues: ids.map(id => ({ id, matches: true })), subscribe: true }),
       });
       if (!sub.ok) throw new Error('subscribe ' + sub.status);
       const { ticket } = await sub.json();

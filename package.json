@@ -1,6 +1,6 @@
 {
   "name": "youtrack-desktop",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "description": "Ứng dụng (Windows/macOS) quản lý task YouTrack kèm nhắc nhở deadline",
   "main": "src/main.js",
   "scripts": {

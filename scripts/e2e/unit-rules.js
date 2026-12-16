@@ -126,5 +126,32 @@ assert.deepStrictEqual(chg({ notifyStateQA: false }, { reporterLogin: 'x', qaLog
 assert.deepStrictEqual(tg(chg({ notifyStateList: ['Closed'] })), ['watchstate'], 'đúng trạng thái đích');
 assert.deepStrictEqual(chg({ notifyStateList: ['Testing', 'On Hold'] }), [], 'không thuộc danh sách trạng thái chọn');
 assert.deepStrictEqual(ev([t({ ...base[0], state: 'Testing' })], { ...cfg, notifyStateMine: false }), [], 'tắt báo việc giao cho tôi');
+// comment mới ở việc mình báo cáo / là QA
+const wc0 = t({ key: 'C-1', summary: 'việc tôi báo cáo', reporterLogin: 'me', lastComment: { at: 100, login: 'dev9' } });
+const sW = diffEvents({ tasks: base, mentions: [], watched: [wc0], seen: snap, me: 'me', cfg }).seen;
+assert.deepStrictEqual(diffEvents({ tasks: base, mentions: [], watched: [wc0], seen: snap, me: 'me', cfg }).alerts, [], 'lần đầu chỉ lập mốc comment');
+const wcm = (o, c = {}) => diffEvents({ tasks: base, mentions: [], watched: [t({ ...wc0, ...o })], seen: sW, me: 'me', cfg: { ...cfg, ...c } }).alerts;
+a = wcm({ lastComment: { at: 200, login: 'dev9' } }); assert.deepStrictEqual(tg(a), ['watchcomment']); console.log('  ✓ comment ở việc tôi báo cáo:', a[0].body);
+assert.deepStrictEqual(wcm({ lastComment: { at: 200, login: 'me' } }), [], 'comment của chính mình không báo');
+assert.deepStrictEqual(wcm({ lastComment: { at: 100, login: 'dev9' } }), [], 'không có comment mới');
+assert.deepStrictEqual(wcm({ lastComment: { at: 200, login: 'dev9' } }, { notifyCommentReporter: false }), [], 'tắt báo comment việc tôi báo cáo');
+assert.deepStrictEqual(tg(wcm({ reporterLogin: 'x', qaLogins: ['me'], lastComment: { at: 200, login: 'dev9' } }, { notifyCommentReporter: false })), ['watchcomment'], 'là QA vẫn báo');
+assert.deepStrictEqual(wcm({ lastComment: { at: 200, login: 'dev9' } }, { notifyComment: false }), [], 'tắt toàn bộ comment');
 assert.deepStrictEqual(tg(ev([t({ ...base[0], state: 'Testing' })], { ...cfg, notifyStateList: ['testing'] })), ['statechange'], 'không phân biệt hoa thường');
+// các cải thiện luồng thông báo
+assert.deepStrictEqual(ev([t({ ...base[0], state: 'Testing', updaterLogin: 'me' })]), [], 'tự đổi trạng thái việc giao cho mình thì không báo');
+assert.deepStrictEqual(ev([t({ ...base[0], due: at(2026, 12, 21, 10, 0), updaterLogin: 'me' })]), [], 'tự đổi hạn thì không báo');
+{ // vừa sang Testing mà mình là QA: chỉ 1 thông báo ("cần test"), không thêm "đổi trạng thái"
+  const q1 = t({ key: 'Q-9', state: 'In Progress', qaLogins: ['me'], updaterLogin: 'dev' });
+  const sQ = diffEvents({ tasks: base, mentions: [], testing: [], watched: [q1], seen: snap, me: 'me', cfg }).seen;
+  const al = diffEvents({ tasks: base, mentions: [], testing: [{ ...q1, state: 'Testing' }], watched: [{ ...q1, state: 'Testing' }], seen: sQ, me: 'me', cfg }).alerts;
+  assert.deepStrictEqual(tg(al), ['testing'], 'không báo trùng đổi trạng thái + cần test'); assert(al.every(x => x.event), 'sự kiện được đánh dấu event');
+}
+{ // task rời danh sách mà tra cứu lỗi: giữ mốc, lượt sau tra được thì vẫn báo
+  const gone = diffEvents({ tasks: [], mentions: [], carry: ['G-1'], seen: snap, me: 'me', cfg }).seen;
+  assert(gone.assigned.includes('G-1') && gone.meta['G-1'].state === 'In Progress', 'giữ mốc để thử lại');
+  const retry = diffEvents({ tasks: [], mentions: [], departed: [t({ ...base[0], state: 'Closed', resolved: 1, updaterLogin: 'boss' })], seen: gone, me: 'me', cfg }).alerts;
+  assert.deepStrictEqual(tg(retry), ['statechange']);
+  assert(!diffEvents({ tasks: [], mentions: [], departed: [], seen: gone, me: 'me', cfg }).seen.assigned.includes('G-1'), 'tra cứu xong thì bỏ mốc');
+}
 console.log('✅ kiểm thử sự kiện đạt');

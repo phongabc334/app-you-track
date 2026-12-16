@@ -102,6 +102,13 @@ class YouTrack {
     return this.req('/admin/projects', { method: 'POST', query, body: { name, shortName, description: description || '', leader: { id: me.id } } });
   }
 
+  // Đoạn trích comment mới nhất của task (cho nội dung thông báo)
+  async lastCommentText(issueId) {
+    const l = await this.req(`/issues/${encodeURIComponent(issueId)}/comments`, { query: { fields: 'created,text', $top: 100 } });
+    const c = l.sort((a, b) => b.created - a.created)[0];
+    return (c?.text || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '[ảnh]').replace(/[*_`>#]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  }
+
   // Sửa dự án: chỉ gửi các trường có trong data (name, shortName, description, archived)
   updateProject(id, data) {
     const body = {};
