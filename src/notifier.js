@@ -166,13 +166,15 @@ const metaOf = t => ({ state: t.state, due: t.due ?? null, reopen: t.reopen || 0
  *  - hạn bị đổi, comment mới, được @mention
  * Việc do chính mình tạo ra thì không báo.
  */
-function diffEvents({ tasks, mentions, testing, departed, seen, me, cfg = {} }) {
+function diffEvents({ tasks, mentions, testing, watched, departed, seen, me, cfg = {} }) {
   const on = k => cfg[k] !== false;
   const next = {
     assigned: tasks.map(t => t.key),
     mentions: mentions ? mentions.map(t => t.key) : seen?.mentions || [],
     comments: {},
     meta: {},
+    // việc mình báo cáo hoặc là QA phụ trách (không giao cho mình): theo dõi đổi trạng thái; chưa lấy được thì giữ mốc cũ
+    watch: watched ? Object.fromEntries(watched.map(t => [t.key, { state: t.state }])) : seen?.watch,
     testing: testing ? testing.map(t => t.key) : seen?.testing, // việc đang ở Testing mà mình là QA phụ trách
   };
   for (const t of tasks) { if (t.lastComment) next.comments[t.key] = t.lastComment.at; next.meta[t.key] = metaOf(t); }
@@ -216,11 +218,22 @@ function diffEvents({ tasks, mentions, testing, departed, seen, me, cfg = {} }) 
   // Trạng thái việc của mình bị đổi (vd sang Testing, On Hold…); Reopened đã có thông báo riêng ở trên
   if (on('notifyState')) {
     const isRe = s => String(s).toLowerCase() === 'reopened';
+    const okState = s => !(cfg.notifyStateList || []).length || cfg.notifyStateList.some(x => String(x).toLowerCase() === String(s).toLowerCase());
     const stateOf = t => seen.meta?.[t.key]?.state;
-    const ch = tasks.filter(t => { const o = stateOf(t); return o != null && !freshKeys.has(t.key) && o !== t.state && !isRe(t.state); });
+    const ch = tasks.filter(t => { const o = stateOf(t); return o != null && !freshKeys.has(t.key) && o !== t.state && !isRe(t.state) && okState(t.state) && on('notifyStateMine'); });
     // việc rời khỏi danh sách đang mở (đã Closed/Cancelled…) cũng báo trạng thái cuối
-    const gone = (departed || []).filter(t => { const o = stateOf(t); return o != null && o !== t.state && t.resolved; });
+    const gone = (departed || []).filter(t => { const o = stateOf(t); return o != null && o !== t.state && t.resolved && okState(t.state) && on('notifyStateMine'); });
     mk(tr('notify.stateTitle'), [...ch, ...gone], 'statechange', t => `${t.key}: ${t.summary} (${stateOf(t)} → ${t.state})`);
+  }
+  // Việc mình báo cáo / là QA phụ trách bị người khác đổi trạng thái (kể cả khi đã Closed)
+  if (on('notifyState') && seen.watch) {
+    const wst = t => seen.watch[t.key]?.state;
+    const okState = s => !(cfg.notifyStateList || []).length || cfg.notifyStateList.some(x => String(x).toLowerCase() === String(s).toLowerCase());
+    const role = t => (on('notifyStateReporter') && t.reporterLogin === me) || (on('notifyStateQA') && (t.qaLogins || []).includes(me));
+    const bySomeoneElse = t => !t.updaterLogin || t.updaterLogin !== me;
+    const wch = (watched || []).filter(t => wst(t) != null && wst(t) !== t.state && bySomeoneElse(t) && okState(t.state) && role(t));
+    const wgone = (departed || []).filter(t => wst(t) != null && wst(t) !== t.state && t.resolved && bySomeoneElse(t) && okState(t.state) && role(t) && !tasks.some(x => x.key === t.key));
+    mk(tr('notify.watchTitle'), [...wch, ...wgone], 'watchstate', t => `${t.key}: ${t.summary} (${wst(t)} → ${t.state}${t.updater ? ' · ' + tr('notify.by', t.updater) : ''})`);
   }
   // Việc vừa chuyển sang Testing và mình là QA phụ trách → cần test
   if (on('notifyTesting') && testing && seen.testing) {

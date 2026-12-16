@@ -701,7 +701,7 @@ const map = {
   checkTimes: '#s-checkt', preCheckMinutes: '#s-pre', kiTypes: '#s-kitypes', holdStates: '#s-hold',
 };
 const checks = {
-  notifyNoTask: '#s-nonotask', notifyDue: '#s-notifydue', autoStart: '#s-auto', notifyEvents: '#s-events', notifyNewTask: '#s-newtask', notifyBug: '#s-bug', notifyReopen: '#s-reopen', notifyState: '#s-state', notifyTesting: '#s-testing',
+  notifyNoTask: '#s-nonotask', notifyDue: '#s-notifydue', autoStart: '#s-auto', notifyEvents: '#s-events', notifyNewTask: '#s-newtask', notifyBug: '#s-bug', notifyReopen: '#s-reopen', notifyState: '#s-state', notifyStateMine: '#s-state-mine', notifyStateReporter: '#s-state-rep', notifyStateQA: '#s-state-qa', notifyTesting: '#s-testing',
   notifyDueChange: '#s-duechg', notifyComment: '#s-comment', eventsOnlyWorkHours: '#s-evwh',
   notifyBriefing: '#s-brief', notifyStale: '#s-stale', debugLog: '#s-debuglog', autoUpdate: '#s-autoupdate',
 };
@@ -728,8 +728,21 @@ $('#lv-add').onclick = async () => {
 };
 
 let savedForm = ''; // ảnh chụp form cài đặt lúc nạp, để biết có thay đổi chưa lưu không
+// Danh sách trạng thái để chọn "chỉ báo khi chuyển sang…": gộp trạng thái các dự án đã nạp (hoặc danh sách chung), giữ cả mục đã chọn
+function renderStateList() {
+  const chosen = new Set(settings.notifyStateList || []);
+  const all = [...new Set([...Object.values(projStates).flat(), ...(Object.keys(projStates).length ? [] : states), ...chosen])];
+  const box = $('#s-statelist');
+  box.replaceChildren(...all.map(s => {
+    const l = el('label', 'row'), c = document.createElement('input');
+    c.type = 'checkbox'; c.value = s; c.checked = chosen.has(s);
+    l.append(c, document.createTextNode(' ' + s));
+    return l;
+  }));
+}
 function fillSettings() {
   renderLeave();
+  renderStateList();
   for (const [k, s] of Object.entries(map)) $(s).value = settings[k] ?? '';
   for (const [k, s] of Object.entries(checks)) $(s).checked = !!settings[k];
   $('#s-token').placeholder = settings.hasToken ? tr('settings.tokenSaved') : tr('settings.tokenPaste');
@@ -739,6 +752,7 @@ function readSettings() {
   const o = { token: $('#s-token').value.trim() };
   for (const [k, s] of Object.entries(map)) o[k] = $(s).type === 'number' ? Number($(s).value) : $(s).value.trim();
   for (const [k, s] of Object.entries(checks)) o[k] = $(s).checked;
+  o.notifyStateList = [...document.querySelectorAll('#s-statelist input:checked')].map(c => c.value);
   return o;
 }
 $('#set-form').onsubmit = async e => {
@@ -790,7 +804,7 @@ $('#log-export').onclick = async () => {
 };
 $('#log-open').onclick = () => api.logOpen();
 $('#log-clear').onclick = async () => { if (confirm(tr('log.confirmClear'))) { await api.logClear(); refreshLogInfo(); } };
-$$('header nav button').forEach(b => b.addEventListener('click', () => b.dataset.tab === 'settings' && refreshLogInfo()));
+$$('header nav button').forEach(b => b.addEventListener('click', () => b.dataset.tab === 'settings' && (refreshLogInfo(), renderStateList())));
 // lỗi JavaScript trong giao diện cũng ghi vào log
 window.addEventListener('error', e => api.logClient('error', 'JS error: ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
 window.addEventListener('unhandledrejection', e => api.logClient('error', 'Promise lỗi: ' + (e.reason?.message || e.reason)));

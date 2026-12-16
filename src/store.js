@@ -26,6 +26,10 @@ const DEFAULTS = {
   notifyNewTask: true, // được giao việc mới
   notifyBug: true, // có bug mới được giao (Tester log bug)
   notifyState: true, // việc của mình bị đổi trạng thái
+  notifyStateMine: true, // …với việc giao cho mình
+  notifyStateReporter: true, // …với việc mình báo cáo
+  notifyStateQA: true, // …với việc mình là QA phụ trách
+  notifyStateList: [], // chỉ báo khi chuyển sang các trạng thái này; để trống = mọi trạng thái
   notifyTesting: true, // việc chuyển sang Testing mà mình là QA phụ trách
   notifyReopen: true, // việc bị mở lại (Reopened)
   notifyDueChange: true, // hạn bị người khác đổi

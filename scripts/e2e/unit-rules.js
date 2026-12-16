@@ -109,4 +109,22 @@ assert.deepStrictEqual(diffEvents({ tasks: base, mentions: [], testing: [q], see
 a = diffEvents({ tasks: base, mentions: [], testing: [q], seen: seenQ, me: 'me', cfg }).alerts; assert.deepStrictEqual(tg(a), ['testing']); assert.match(a[0].body, /Q-1.*Dev A/);
 assert.deepStrictEqual(diffEvents({ tasks: base, mentions: [], testing: [q], seen: diffEvents({ tasks: base, mentions: [], testing: [q], seen: snap, me: 'me', cfg }).seen, me: 'me', cfg }).alerts, [], 'đã báo rồi không báo lại');
 console.log('  ✓ QA phụ trách:', a[0].body.split('\n')[0]);
+// việc mình báo cáo / là QA (không giao cho mình): đổi trạng thái bởi người khác thì báo; do mình đổi thì không
+const w0 = t({ key: 'W-1', summary: 'bug của tôi báo', state: 'Testing', updaterLogin: 'dev9', reporterLogin: 'me' });
+const seenW = diffEvents({ tasks: base, mentions: [], watched: [w0], seen: snap, me: 'me', cfg }).seen;
+assert.deepStrictEqual(diffEvents({ tasks: base, mentions: [], watched: [w0], seen: snap, me: 'me', cfg }).alerts, [], 'chưa có mốc watch thì chỉ lập mốc');
+a = diffEvents({ tasks: base, mentions: [], watched: [t({ ...w0, state: 'In Progress', updater: 'Dev Nine' })], seen: seenW, me: 'me', cfg }).alerts;
+assert.deepStrictEqual(tg(a), ['watchstate']); assert.match(a[0].body, /W-1.*Testing → In Progress.*Dev Nine/); console.log('  ✓ người báo cáo/QA:', a[0].body);
+assert.deepStrictEqual(diffEvents({ tasks: base, mentions: [], watched: [t({ ...w0, state: 'Closed', updaterLogin: 'me' })], seen: seenW, me: 'me', cfg }).alerts, [], 'tự mình đổi thì không báo');
+a = diffEvents({ tasks: base, mentions: [], watched: [], departed: [t({ ...w0, state: 'Closed', resolved: 1, updater: 'Dev Nine' })], seen: seenW, me: 'me', cfg }).alerts;
+assert.deepStrictEqual(tg(a), ['watchstate']); assert.match(a[0].body, /Testing → Closed/);
+// tuỳ chọn cài đặt: tắt theo vai trò, lọc theo trạng thái đích
+const chg = (c, over = {}) => diffEvents({ tasks: base, mentions: [], watched: [t({ ...w0, state: 'Closed', ...over })], seen: seenW, me: 'me', cfg: { ...cfg, ...c } }).alerts;
+assert.deepStrictEqual(chg({ notifyStateReporter: false }), [], 'tắt báo việc tôi báo cáo');
+assert.deepStrictEqual(tg(chg({ notifyStateReporter: false }, { reporterLogin: 'x', qaLogins: ['me'] })), ['watchstate'], 'là QA vẫn báo');
+assert.deepStrictEqual(chg({ notifyStateQA: false }, { reporterLogin: 'x', qaLogins: ['me'] }), [], 'tắt báo vai trò QA');
+assert.deepStrictEqual(tg(chg({ notifyStateList: ['Closed'] })), ['watchstate'], 'đúng trạng thái đích');
+assert.deepStrictEqual(chg({ notifyStateList: ['Testing', 'On Hold'] }), [], 'không thuộc danh sách trạng thái chọn');
+assert.deepStrictEqual(ev([t({ ...base[0], state: 'Testing' })], { ...cfg, notifyStateMine: false }), [], 'tắt báo việc giao cho tôi');
+assert.deepStrictEqual(tg(ev([t({ ...base[0], state: 'Testing' })], { ...cfg, notifyStateList: ['testing'] })), ['statechange'], 'không phân biệt hoa thường');
 console.log('✅ kiểm thử sự kiện đạt');

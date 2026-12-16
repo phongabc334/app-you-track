@@ -1,6 +1,6 @@
 // Client tối giản cho YouTrack REST API (xác thực bằng permanent token).
 const ISSUE_FIELDS =
-  'id,idReadable,summary,created,updated,resolved,reporter(login,fullName),project(id,shortName,name),' +
+  'id,idReadable,summary,created,updated,resolved,reporter(login,fullName),updater(login,fullName),project(id,shortName,name),' +
   'customFields($type,name,value($type,name,login,fullName,presentation,minutes)),' +
   'comments(created,author(login)),links(direction,linkType(name),issues(id,idReadable))';
 
@@ -157,6 +157,10 @@ class YouTrack {
       resolved: i.resolved || null,
       reporter: i.reporter?.fullName || i.reporter?.login || '',
       reporterLogin: i.reporter?.login || '',
+      updater: i.updater?.fullName || i.updater?.login || '',
+      updaterLogin: i.updater?.login || '',
+      qaLogins: [].concat(cf('QA phụ trách') ?? []).filter(Boolean).map(u => u.login).filter(Boolean),
+      qa: [].concat(cf('QA phụ trách') ?? []).filter(Boolean).map(u => u.fullName || u.login).join(', '),
       assignee: [].concat(cf('Assignee') ?? []).filter(Boolean).map(u => u.fullName || u.login).join(', '),
       assignees: [].concat(cf('Assignee') ?? []).filter(Boolean).map(u => ({ login: u.login || '', name: u.fullName || u.login || u.name || '' })),
       severity: label(cf('Mức độ lỗi')) || '',

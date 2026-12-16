@@ -149,17 +149,21 @@ async function runChecks(c, tasks) {
   const now = new Date();
   if (!me) me = await c.me().catch(() => null);
   let mentions = null;
-  let testing = null, departed = null;
+  let testing = null, departed = null, watched = null;
   if (cfg.notifyEvents) {
     mentions = await c.queryTasks('mentions: me #Unresolved').catch(() => null);
     if (cfg.notifyTesting !== false) testing = await c.queryTasks('{QA phụ trách}: me #Testing #Unresolved').then(l => l.filter(t => /^testing$/i.test(t.state))).catch(() => null); // lọc lại theo trạng thái cho chắc
     const open = new Set(tasks.map(t => t.key)), gone = (seen?.assigned || []).filter(k => !open.has(k)).slice(0, 30);
+    if (cfg.notifyState !== false) {
+      watched = await Promise.all(['reporter: me #Unresolved', '{QA phụ trách}: me #Unresolved'].map(q => c.queryTasks(q))).then(([a, b]) => [...new Map([...a, ...b].map(t => [t.key, t])).values()].filter(t => !open.has(t.key))).catch(() => null); // người báo cáo hoặc QA phụ trách
+      if (watched) for (const k of Object.keys(seen?.watch || {})) if (!open.has(k) && !watched.some(t => t.key === k) && !gone.includes(k)) gone.push(k);
+    }
     if (gone.length && cfg.notifyState !== false) departed = await c.queryTasks('issue id: ' + gone.join(', ')).catch(() => null);
   }
   const list = evaluate({ cfg, tasks, memo, now });
   log.info('check', `Kiểm tra: ${tasks.length} task đang mở, ${mentions ? mentions.length : '-'} mention, ${list.length} cảnh báo định kỳ`, { alerts: list.map(a => a.title) });
   if (cfg.notifyEvents) {
-    const r = diffEvents({ tasks, mentions, testing, departed, seen, me: me?.login, cfg });
+    const r = diffEvents({ tasks, mentions, testing, watched, departed, seen, me: me?.login, cfg });
     seen = r.seen;
     saveJson('seen.json', seen);
     log.info('check', `Sự kiện mới: ${r.alerts.length}`, { alerts: r.alerts.map(a => a.title + ' | ' + a.body.split('\n')[0]) });
