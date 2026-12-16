@@ -1,15 +1,15 @@
 * { box-sizing: border-box; }
-html, body { margin:0; background:#fff; font:13px "Segoe UI",sans-serif; color:#1c2430; overflow:hidden; }
-#root { border:2px solid #2563eb; border-radius:8px; max-height:600px; overflow:auto; }
-.card { padding:12px 14px; border-bottom:1px solid #e2e5ea; }
+html, body { margin:0; background:var(--card); font:calc(var(--fs) - 1px) var(--font); color:var(--tx); overflow:hidden; }
+#root { border:2px solid var(--pri); border-radius:8px; max-height:600px; overflow:auto; }
+.card { padding:12px 14px; border-bottom:1px solid var(--bd); }
 .card:last-child { border-bottom:0; }
 .title { font-weight:600; font-size:14px; margin-bottom:4px; }
-.body { color:#4b5563; white-space:pre-line; margin-bottom:8px; }
+.body { color:var(--mut); white-space:pre-line; margin-bottom:8px; }
 .item { display:flex; gap:6px; align-items:center; margin:4px 0; }
 .item span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.item b { color:#2563eb; cursor:pointer; }
+.item b { color:var(--pri); cursor:pointer; }
 .btns { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
-button { font:inherit; padding:4px 10px; border:1px solid #d1d5db; background:#fff; border-radius:6px; cursor:pointer; }
-button:hover { background:#eef2fb; }
-button.primary { background:#2563eb; color:#fff; border-color:#2563eb; }
+button { font:inherit; padding:4px 10px; border:1px solid var(--bd); background:var(--card); color:var(--tx); border-radius:6px; cursor:pointer; }
+button:hover { background:var(--soft2); }
+button.primary { background:var(--pri); color:#fff; border-color:var(--pri); }
 button.small { padding:1px 8px; font-size:12px; }

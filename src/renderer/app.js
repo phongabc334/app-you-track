@@ -262,8 +262,8 @@ document.addEventListener('click', e => {
   if (a) { e.preventDefault(); api.openUrl(a.getAttribute('href')); }
 });
 // ---------- Tabs, bộ lọc, tìm kiếm ----------
-$$('nav button').forEach(b => b.onclick = () => {
-  $$('nav button').forEach(x => x.classList.toggle('active', x === b));
+$$('header nav button').forEach(b => b.onclick = () => {
+  $$('header nav button').forEach(x => x.classList.toggle('active', x === b));
   for (const s of ['tasks', 'new', 'settings']) $('#tab-' + s).hidden = s !== b.dataset.tab;
   if (b.dataset.tab === 'new') loadProjects();
 });
@@ -633,11 +633,13 @@ window.addEventListener('focus', () => api.refresh()); // mở lại cửa sổ 
 setInterval(render, 60e3); // cập nhật nhãn quá hạn theo thời gian
 (async () => {
   settings = await api.getSettings();
+  Theme.apply(settings.ui);
   fillSettings();
+  paintUi();
   renderSources();
   data = await api.getTasks();
   render();
-  if (!settings.hasToken) $$('nav button')[2].click();
+  if (!settings.hasToken) $$('header nav button')[2].click();
   else api.listStates().then(s => { states = s; render(); });
 })();
 
@@ -654,7 +656,7 @@ $('#log-export').onclick = async () => {
 };
 $('#log-open').onclick = () => api.logOpen();
 $('#log-clear').onclick = async () => { if (confirm('Xóa toàn bộ file log?')) { await api.logClear(); refreshLogInfo(); } };
-$$('nav button').forEach(b => b.addEventListener('click', () => b.dataset.tab === 'settings' && refreshLogInfo()));
+$$('header nav button').forEach(b => b.addEventListener('click', () => b.dataset.tab === 'settings' && refreshLogInfo()));
 // lỗi JavaScript trong giao diện cũng ghi vào log
 window.addEventListener('error', e => api.logClient('error', 'JS error: ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
 window.addEventListener('unhandledrejection', e => api.logClient('error', 'Promise lỗi: ' + (e.reason?.message || e.reason)));
@@ -687,3 +689,42 @@ $('#upd-check').onclick = () => api.updateCheck();
 
 // Bấm vào ảnh để xem cỡ gốc / thu nhỏ lại
 document.addEventListener('click', e => { const i = e.target.closest?.('.md img.md-img'); if (i && i.src) i.classList.toggle('full'); });
+
+// ---------- Cài đặt: mục con ----------
+function showSec(sec) {
+  $$('.setnav button').forEach(b => b.classList.toggle('active', b.dataset.sec === sec));
+  $$('.sset').forEach(s => { s.hidden = s.dataset.sec !== sec; });
+  if (sec === 'log') refreshLogInfo();
+}
+$$('.setnav button').forEach(b => b.onclick = () => showSec(b.dataset.sec));
+
+// ---------- Giao diện ----------
+const uiNow = () => ({ ...Theme.DEFAULTS, ...(settings.ui || {}) });
+function paintUi() {
+  const u = uiNow();
+  $$('#ui-theme button').forEach(b => b.classList.toggle('on', b.dataset.v === u.theme));
+  $$('#ui-accent button').forEach(b => b.classList.toggle('on', b.dataset.v === u.accent));
+  $('#ui-font').value = u.font;
+  $('#ui-fs').value = u.fontSize;
+  $('#ui-fs-val').textContent = u.fontSize + ' px';
+  $('#ui-compact').checked = !!u.compact;
+}
+async function setUi(patch) {
+  settings.ui = { ...uiNow(), ...patch };
+  Theme.apply(settings.ui);
+  paintUi();
+  try { await api.saveUi(settings.ui); } catch (e) { $('#s-msg').textContent = 'Lỗi lưu giao diện: ' + clean(e); }
+}
+for (const [k, c] of Object.entries(Theme.ACCENTS)) {
+  const b = el('button'); b.type = 'button'; b.dataset.v = k; b.title = k; b.style.background = c;
+  b.onclick = () => setUi({ accent: k });
+  $('#ui-accent').append(b);
+}
+for (const [k, [name]] of Object.entries(Theme.FONTS)) $('#ui-font').add(new Option(name, k));
+$$('#ui-theme button').forEach(b => b.onclick = () => setUi({ theme: b.dataset.v }));
+$('#ui-font').onchange = e => setUi({ font: e.target.value });
+$('#ui-fs').oninput = e => { $('#ui-fs-val').textContent = e.target.value + ' px'; Theme.apply({ ...uiNow(), fontSize: Number(e.target.value) }); };
+$('#ui-fs').onchange = e => setUi({ fontSize: Number(e.target.value) });
+$('#ui-compact').onchange = e => setUi({ compact: e.target.checked });
+$('#ui-reset').onclick = () => setUi({ ...Theme.DEFAULTS });
+paintUi();

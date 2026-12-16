@@ -1,0 +1,29 @@
+/* Biến màu của giao diện. data-theme: light | dark | contrast (đặt bởi theme.js) */
+:root, [data-theme=light] {
+  --bg:#f5f6f8; --card:#fff; --bd:#e2e5ea; --bd2:#cbd5e1; --tx:#1c2430; --mut:#6b7686; --mut2:#94a3b8;
+  --pri:#2563eb; --red:#dc2626; --amb:#d97706;
+  --soft:#f8fafc; --soft2:#eef2f7; --hl:#eff6ff; --sel:#e0e7ff;
+  --red-bg:#fef2f2; --red-bd:#fecaca; --red-tx:#b91c1c;
+  --amb-bg:#fffbeb; --amb-bd:#fde68a; --amb-tx:#92400e;
+  --ok-bg:#dcfce7; --ok-tx:#166534; --ind-tx:#3730a3; --info-bd:#bfdbfe; --info-tx:#1e3a8a;
+  --font:"Segoe UI",system-ui,sans-serif; --fs:14px; color-scheme:light;
+}
+[data-theme=dark] {
+  --bg:#11151b; --card:#1a2029; --bd:#2b3441; --bd2:#3a4556; --tx:#e4e8ef; --mut:#9aa6b8; --mut2:#6b7a90;
+  --red:#f87171; --amb:#fbbf24;
+  --soft:#212935; --soft2:#2a3442; --hl:#1c2a45; --sel:#2b3868;
+  --red-bg:#3a1c20; --red-bd:#6b2a2e; --red-tx:#fca5a5;
+  --amb-bg:#392d12; --amb-bd:#6b5420; --amb-tx:#fcd34d;
+  --ok-bg:#14302a; --ok-tx:#86efac; --ind-tx:#a5b4fc; --info-bd:#2d4a7a; --info-tx:#bcd3ff;
+  color-scheme:dark;
+}
+[data-theme=contrast] {
+  --bg:#000; --card:#0a0a0a; --bd:#fff; --bd2:#fff; --tx:#fff; --mut:#e5e5e5; --mut2:#cfcfcf;
+  --red:#ff6b6b; --amb:#ffd23f;
+  --soft:#161616; --soft2:#262626; --hl:#001a40; --sel:#0033a0;
+  --red-bg:#400000; --red-bd:#ff6b6b; --red-tx:#ffb3b3;
+  --amb-bg:#3d3000; --amb-bd:#ffd23f; --amb-tx:#ffe58a;
+  --ok-bg:#003d1f; --ok-tx:#7dffb0; --ind-tx:#c3ccff; --info-bd:#4da3ff; --info-tx:#cfe6ff;
+  color-scheme:dark;
+}
+body { font:var(--fs) var(--font); }

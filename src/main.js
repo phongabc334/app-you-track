@@ -111,6 +111,7 @@ function syncAlertWin() {
 function sendAlerts() {
   alertWin?.webContents.send('alerts', {
     snoozeMinutes: cfg.snoozeMinutes,
+    ui: cfg.ui,
     alerts: alerts.map(({ id, title, body, items, snoozable }) => ({
       id, title, body, snoozable, items: items.map(({ id, key, summary }) => ({ id, key, summary })),
     })),
@@ -262,6 +263,7 @@ ipcMain.handle('tasks:create', async (_e, data) => {
   }
   return cache;
 });
+ipcMain.handle('ui:save', (_e, ui) => { cfg.ui = { ...cfg.ui, ...ui }; store.save(cfg); if (alertWin && !alertWin.isDestroyed() && alertReady) sendAlerts(); return cfg.ui; });
 ipcMain.handle('update:state', () => ({ ...updater.getState(), auto: updater.isAuto() }));
 ipcMain.handle('update:check', () => updater.check());
 ipcMain.handle('update:install', () => updater.install());

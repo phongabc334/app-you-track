@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('api', {
   projectTemplate: call('projects:template'),
   projectRequirements: call('projects:requirements'),
   getMe: call('me:get'),
+  saveUi: call('ui:save'),
   updateState: call('update:state'),
   updateCheck: call('update:check'),
   updateInstall: call('update:install'),

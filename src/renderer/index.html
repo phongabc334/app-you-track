@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
   <title>YouTrack Desktop</title>
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -65,7 +66,15 @@
     </section>
 
     <section id="tab-settings" hidden>
+      <nav class="setnav">
+        <button type="button" data-sec="general" class="active">⚙️ Chung</button>
+        <button type="button" data-sec="notify">🔔 Thông báo</button>
+        <button type="button" data-sec="ui">🎨 Giao diện</button>
+        <button type="button" data-sec="update">⬆️ Cập nhật</button>
+        <button type="button" data-sec="log">🧾 Nhật ký</button>
+      </nav>
       <form id="set-form">
+        <div class="sset" data-sec="general" >
         <h3>Kết nối</h3>
         <label>URL YouTrack <input id="s-url" placeholder="https://congty.youtrack.cloud" required></label>
         <label>Permanent token <input id="s-token" type="password" autocomplete="off"></label>
@@ -76,6 +85,11 @@
         </div>
         <label>Trạng thái khi bấm “Hoàn thành” (để trống = tự chọn trạng thái đã giải quyết) <input id="s-done" placeholder="Done / Closed…"></label>
 
+
+        <h3>Khởi động</h3>
+        <label class="row"><input id="s-auto" type="checkbox"> Tự khởi động cùng Windows</label>
+        </div>
+        <div class="sset" data-sec="notify" hidden>
         <h3>Chu kỳ &amp; giờ làm việc</h3>
         <small>Giờ làm việc theo quy định: T2–T6, 8h15–12h00 và 13h15–17h30. App chỉ nhắc trong khung giờ này.</small>
         <div class="grid">
@@ -102,18 +116,45 @@
         <label class="row"><input id="s-brief" type="checkbox"> Tóm tắt đầu ngày và tổng kết cuối ngày lúc <input id="s-sumt" type="time"></label>
         <label class="row"><input id="s-stale" type="checkbox"> Task đang làm mà <input id="s-staled" type="number" min="1" class="w"> ngày chưa cập nhật</label>
         <label>Các State tính là “đang làm” (cách nhau dấu phẩy) <input id="s-inprog" placeholder="In Progress"></label>
-        <label class="row"><input id="s-auto" type="checkbox"> Tự khởi động cùng Windows</label>
 
         <h3>Nghỉ phép / công tác</h3>
         <small>Đã báo Trưởng nhóm thì thêm vào đây: trong những ngày này app không nhắc “Không có việc” và các cảnh báo khác.</small>
         <div class="actions"><input id="lv-from" type="date"> → <input id="lv-to" type="date"><button type="button" id="lv-add">Thêm</button></div>
         <ul id="lv-list" class="plainlist"></ul>
 
+        </div>
+        <div class="sset" data-sec="ui" hidden>
+        <h3>Giao diện</h3>
+        <small>Thay đổi được áp dụng và lưu ngay, không cần bấm Lưu.</small>
+        <div class="blk"><span class="lbl">Chủ đề</span>
+          <div class="seg" id="ui-theme">
+            <button type="button" data-v="light">☀️ Sáng</button>
+            <button type="button" data-v="dark">🌙 Tối</button>
+            <button type="button" data-v="system">🖥 Theo hệ thống</button>
+            <button type="button" data-v="contrast">◐ Tương phản cao</button>
+          </div>
+        </div>
+        <div class="blk"><span class="lbl">Màu nhấn</span><div class="swatches" id="ui-accent"></div></div>
+        <label>Font chữ <select id="ui-font"></select></label>
+        <div class="blk"><span class="lbl">Cỡ chữ: <b id="ui-fs-val"></b></span>
+          <div class="fsrow"><small>A</small><input id="ui-fs" type="range" min="12" max="18" step="1"><big>A</big></div>
+        </div>
+        <label class="row"><input id="ui-compact" type="checkbox"> Giao diện gọn (khoảng cách nhỏ hơn, hiện được nhiều dòng hơn)</label>
+        <div class="preview">
+          <small>Xem trước</small>
+          <div class="pv-row"><b class="key">GAME-1</b><div class="grow">Ví dụ một dòng task</div><span class="badge over">Quá hạn</span></div>
+          <div class="actions"><button type="button" class="primary">Nút chính</button><button type="button">Nút thường</button></div>
+        </div>
+        <div class="actions"><button type="button" id="ui-reset">Đặt lại giao diện mặc định</button></div>
+        </div>
+        <div class="sset" data-sec="update" hidden>
         <h3>Cập nhật ứng dụng</h3>
         <label class="row"><input id="s-autoupdate" type="checkbox"> Tự kiểm tra bản mới (khi mở app và mỗi 4 giờ)</label>
         <div class="actions"><button type="button" id="upd-check">Kiểm tra cập nhật ngay</button><span id="upd-info"></span></div>
         <small id="upd-help"></small>
 
+        </div>
+        <div class="sset" data-sec="log" hidden>
         <h3>Nhật ký (log) để dò lỗi</h3>
         <label class="row"><input id="s-debuglog" type="checkbox"> Ghi log chi tiết: các bước thực hiện theo thứ tự, request/response gửi tới YouTrack (token được giấu). Bật khi cần dò lỗi, nhớ bấm Lưu.</label>
         <div class="actions">
@@ -124,7 +165,9 @@
         </div>
         <small>Log lưu tối đa 7 ngày, mỗi ngày một file (tối đa 20 MB). Lỗi luôn được ghi kể cả khi tắt ghi chi tiết. Nội dung log có thể chứa tiêu đề/mô tả task, hãy cân nhắc trước khi gửi cho người khác.</small>
 
-        <div class="actions">
+        </div>
+
+        <div class="actions setfoot">
           <button type="button" id="s-test">Kiểm tra kết nối</button>
           <button class="primary">Lưu</button>
           <span id="s-msg"></span>
@@ -158,6 +201,7 @@
       <div class="actions"><button class="primary">Lưu</button><button type="button" id="q-cancel">Hủy</button></div>
     </form>
   </dialog>
+  <script src="theme.js"></script>
   <script src="../rules.js"></script>
   <script src="editor.js"></script>
   <script src="app.js"></script>

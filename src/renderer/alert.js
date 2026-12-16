@@ -12,7 +12,8 @@ function btn(label, cls, fn) {
   return b;
 }
 
-alertApi.onAlerts(({ alerts, snoozeMinutes }) => {
+alertApi.onAlerts(({ alerts, snoozeMinutes, ui }) => {
+  Theme.apply(ui);
   root.replaceChildren(...alerts.map(a => {
     const card = el('div', 'card');
     card.append(el('div', 'title', a.title), el('div', 'body', a.body));

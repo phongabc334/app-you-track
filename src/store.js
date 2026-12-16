@@ -17,6 +17,7 @@ const DEFAULTS = {
   notifyDue: true,
   autoStart: false,
   v2: false,
+  ui: { theme: 'system', accent: 'blue', font: 'system', fontSize: 14, compact: false }, // giao diện
   autoUpdate: true, // tự kiểm tra bản mới
   debugLog: false, // ghi log chi tiết (bước thực hiện, request/response) để dò lỗi
   stateField: 'State',
