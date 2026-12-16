@@ -39,7 +39,7 @@ li.task.resolved { opacity:.55; }
 li.task select { max-width:130px; padding:3px 4px; }
 li.task .sum { cursor:pointer; min-width:0; }
 li.task .sum:hover > div:first-child { text-decoration:underline; }
-dialog { border:1px solid var(--bd); border-radius:10px; padding:18px 20px; width:640px; max-width:92vw; max-height:88vh; color:var(--tx); }
+dialog { border:1px solid var(--bd); border-radius:10px; padding:18px 20px; width:640px; max-width:92vw; max-height:88vh; color:var(--tx); background:var(--card); }
 dialog::backdrop { background:rgba(0,0,0,.35); }
 .dhead { display:flex; align-items:flex-start; gap:12px; }
 .dhead h2 { flex:1; font-size:1.15em; margin:0 0 6px; }
@@ -177,3 +177,16 @@ body.compact form { gap:8px; padding:14px; }
 #lb-img.actual { width:auto; height:auto; max-width:none; max-height:none; cursor:zoom-out; }
 #lb-stage:has(#lb-img.actual) { place-items:start; }
 #lb-hint { text-align:center; padding:6px; font-size:.86em; color:#9aa6b8; }
+
+/* ---- Màn chi tiết: to theo kích thước màn hình ---- */
+#detail { width:min(1280px, 94vw); max-width:94vw; height:92vh; max-height:92vh; }
+#detail[open] { display:flex; flex-direction:column; }
+#detail > * { flex:none; }
+#detail #d-desc { flex:2 1 auto; min-height:90px; max-height:none; }
+#detail #d-comments { flex:1 1 auto; min-height:60px; max-height:none; overflow:auto; }
+#detail { overflow-y:auto; }
+.dhead h2 { overflow-wrap:anywhere; }
+.dhead button { white-space:nowrap; }
+a.ilink { color:var(--pri); text-decoration:none; cursor:pointer; }
+a.ilink:hover { text-decoration:underline; }
+a.ilink.done { text-decoration:line-through; opacity:.7; }

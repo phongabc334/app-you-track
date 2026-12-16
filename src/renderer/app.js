@@ -156,8 +156,16 @@ Ed.setImageResolver(src => {
   if (!imgCache.has(path)) imgCache.set(path, api.fetchImage(path).catch(() => null));
   return imgCache.get(path);
 });
-async function openDetail(t) {
+let detailStack = [], detailCur = null;
+const webUrl = key => (settings.baseUrl || '').replace(/\/+$/, '') + '/issue/' + key;
+async function openDetail(t, { push = false } = {}) {
+  if (push && detailCur) detailStack.push(detailCur);
+  else if (!push && !$('#detail').open) detailStack = [];
+  detailCur = t;
   detailId = t.id;
+  $('#d-back').hidden = !detailStack.length;
+  $('#d-back').textContent = detailStack.length ? '← ' + detailStack[detailStack.length - 1].key : '';
+  $('#d-web').onclick = () => api.openUrl(webUrl(t.key));
   $('#d-title').textContent = `${t.key} — ${t.summary}`;
   $('#d-meta').replaceChildren(el('small', '', 'Đang tải…'));
   $('#d-desc').textContent = '';
@@ -166,7 +174,8 @@ async function openDetail(t) {
   $('#d-msg').textContent = '';
   commentEd ||= Ed.createEditor($('#d-comment-box'), { placeholder: 'Viết comment… (Ctrl+Enter để gửi)', onSubmit: () => $('#d-comment-form').requestSubmit() });
   commentEd.clear();
-  $('#detail').showModal();
+  if (!$('#detail').open) $('#detail').showModal();
+  $('#detail').scrollTop = 0;
   if (!meLogin) meLogin = (await api.getMe().catch(() => null))?.login;
   await loadDetail();
 }
@@ -262,7 +271,13 @@ async function loadDetail() {
       if (!l.issues?.length) continue;
       const label = l.direction === 'OUTWARD' ? l.linkType.sourceToTarget : l.linkType.targetToSource;
       const p = el('div', 'lk', label + ' (' + l.issues.filter(i => i.resolved).length + '/' + l.issues.length + ' đã đóng): ');
-      l.issues.forEach((i, n) => { p.append(el(i.resolved ? 's' : 'span', '', i.idReadable + ' ' + i.summary)); if (n < l.issues.length - 1) p.append(document.createTextNode(' · ')); });
+      l.issues.forEach((i, n) => {
+        const a = el('a', 'ilink' + (i.resolved ? ' done' : ''), i.idReadable + ' — ' + i.summary);
+        a.href = '#'; a.title = 'Mở chi tiết ' + i.idReadable + ' (giữ Ctrl để mở trên web)';
+        a.onclick = ev => { ev.preventDefault(); if (ev.ctrlKey) api.openUrl(webUrl(i.idReadable)); else openDetail({ id: i.id, key: i.idReadable, summary: i.summary }, { push: true }); };
+        p.append(a);
+        if (n < l.issues.length - 1) p.append(document.createElement('br'));
+      });
       lk.append(p);
     }
     detailFiles = [...(d.attachments || []), ...(d.comments || []).flatMap(c => c.attachments || [])];
@@ -272,6 +287,7 @@ async function loadDetail() {
   } catch (e) { $('#d-meta').replaceChildren(el('small', '', 'Lỗi: ' + clean(e))); }
 }
 $('#d-close').onclick = () => $('#detail').close();
+$('#d-back').onclick = () => { const prev = detailStack.pop(); if (prev) openDetail(prev); };
 $('#d-comment-cancel').onclick = () => commentEd?.clear();
 $('#d-comment-form').onsubmit = async e => {
   e.preventDefault();
@@ -281,7 +297,8 @@ $('#d-comment-form').onsubmit = async e => {
 };
 // Link trong nội dung (mô tả/comment) mở bằng trình duyệt ngoài, không điều hướng cửa sổ app
 document.addEventListener('click', e => {
-  const a = e.target.closest?.('.md a[href]');
+  const a = e.target.closest?.('.md a[href], .ed-vis a[href]');
+  if (a && a.closest('.ed-vis') && !(e.ctrlKey || e.metaKey)) return; // trong ô soạn thảo: giữ Ctrl để mở link
   if (a) { e.preventDefault(); api.openUrl(a.getAttribute('href')); }
 });
 // ---------- Tabs, bộ lọc, tìm kiếm ----------

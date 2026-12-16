@@ -13,6 +13,7 @@ const Ed = (() => {
     s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)(?:\{width=(\d{1,4}(?:%|px)?)\})?/g, (_, alt, src, w) =>
       '<img class="md-img" alt="' + alt + '" data-src="' + src + '"' + (w ? ' data-w="' + w + '"' : '') + '>');
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, '<a href="$2">$1</a>');
+    s = s.replace(/&lt;(https?:\/\/[^\s&]+)&gt;/g, '<a href="$1">$1</a>');
     s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2">$2</a>');
     s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
     s = s.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
