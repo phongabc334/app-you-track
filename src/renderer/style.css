@@ -125,3 +125,8 @@ input.w2 { width:140px; }
 
 #update-bar { display:flex; align-items:center; gap:10px; padding:6px 20px; background:#eff6ff; border-bottom:1px solid #bfdbfe; color:#1e3a8a; }
 #update-bar #update-text { flex:1; }
+
+.md img.md-img { max-width:100%; height:auto; border-radius:6px; border:1px solid var(--bd); cursor:zoom-in; }
+.md img.md-img.loading, .ed-vis img.md-img.loading { min-width:120px; min-height:60px; background:#f1f5f9; }
+.md img.md-img.broken, .ed-vis img.md-img.broken { min-width:80px; min-height:40px; background:#fee2e2; }
+.md img.md-img.full { max-width:none; width:auto !important; cursor:zoom-out; }

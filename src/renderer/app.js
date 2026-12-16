@@ -145,7 +145,17 @@ function rowEl(t, k) {
 
 // ---------- Chi tiết task ----------
 const initials = n => (String(n || '?').trim().split(/\s+/).slice(-2).map(w => w[0]).join('') || '?').toUpperCase();
-let meLogin = null, commentEd = null;
+let meLogin = null, commentEd = null, detailFiles = [], imgCache = new Map();
+// Ảnh trong mô tả/comment: tên file đính kèm (hoặc đường dẫn /api/files/… của YouTrack) -> data URL
+Ed.setImageResolver(src => {
+  let path = null;
+  if (/^https?:\/\//.test(src)) { try { const u = new URL(src), b = new URL(settings.baseUrl); if (u.origin === b.origin) path = u.pathname + u.search; } catch { /* bỏ qua */ } }
+  else if (src.startsWith('/')) path = src;
+  else { const name = decodeURIComponent(src); const f = [...detailFiles].reverse().find(x => x.name === name); path = f?.url || null; }
+  if (!path) return null;
+  if (!imgCache.has(path)) imgCache.set(path, api.fetchImage(path).catch(() => null));
+  return imgCache.get(path);
+});
 async function openDetail(t) {
   detailId = t.id;
   $('#d-title').textContent = `${t.key} — ${t.summary}`;
@@ -174,7 +184,7 @@ function commentCard(c) {
   const act = async fn => { try { await fn(); await loadDetail(); } catch (err) { $('#d-msg').textContent = 'Lỗi: ' + clean(err); } };
   mk('😀', 'Thả emoji', ev => Ed.pickEmoji(ev.currentTarget, em => act(() => api.addReaction(detailId, c.id, em))));
   const body = el('div', 'md');
-  body.innerHTML = Ed.render(c.text);
+  Ed.renderInto(body, c.text);
   if (mine) {
     mk('✏️', 'Sửa comment', () => {
       const holder = el('div'), edBox = el('div');
@@ -232,7 +242,8 @@ async function loadDetail() {
       l.issues.forEach((i, n) => { p.append(el(i.resolved ? 's' : 'span', '', i.idReadable + ' ' + i.summary)); if (n < l.issues.length - 1) p.append(document.createTextNode(' · ')); });
       lk.append(p);
     }
-    $('#d-desc').innerHTML = d.description ? Ed.render(d.description) : '<p class="muted">(Không có mô tả)</p>';
+    detailFiles = [...(d.attachments || []), ...(d.comments || []).flatMap(c => c.attachments || [])];
+    if (d.description) Ed.renderInto($('#d-desc'), d.description); else $('#d-desc').innerHTML = '<p class="muted">(Không có mô tả)</p>';
     $('#d-comments').replaceChildren(...(d.comments || []).filter(c => !c.deleted).sort((a, b) => a.created - b.created).map(commentCard));
     if (!(d.comments || []).some(c => !c.deleted)) $('#d-comments').textContent = 'Chưa có comment.';
   } catch (e) { $('#d-meta').textContent = 'Lỗi: ' + clean(e); }
@@ -673,3 +684,6 @@ api.updateState().then(s => {
     : 'Trên hệ điều hành này app chưa tự cài được bản mới (app chưa ký số): app báo khi có bản mới và mở trang tải. Đang dùng phiên bản ' + s.current + '.';
 });
 $('#upd-check').onclick = () => api.updateCheck();
+
+// Bấm vào ảnh để xem cỡ gốc / thu nhỏ lại
+document.addEventListener('click', e => { const i = e.target.closest?.('.md img.md-img'); if (i && i.src) i.classList.toggle('full'); });

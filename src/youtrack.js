@@ -204,6 +204,20 @@ class YouTrack {
     return { name, $type: 'SimpleIssueCustomField', value }; // date, date and time, integer, float, string
   }
 
+  // Tải file đính kèm (ảnh…) kèm token, trả về data URL để hiện trong giao diện (CSP chỉ cho nguồn nội bộ + data:)
+  async fetchFile(urlPath, maxBytes = 15 * 1024 * 1024) {
+    const u = new URL(urlPath, this.baseUrl + '/');
+    if (u.origin !== new URL(this.baseUrl).origin) throw new Error('Chỉ tải file từ máy chủ YouTrack');
+    const res = await fetch(u, { headers: { Authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(30000) });
+    log.info('http', `← file ${u.pathname} ${res.status}`);
+    if (!res.ok) throw new Error('YouTrack ' + res.status);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > maxBytes) throw new Error('File quá lớn');
+    const mime = (res.headers.get('content-type') || 'application/octet-stream').split(';')[0];
+    if (!/^image\//.test(mime)) throw new Error('Không phải ảnh');
+    return `data:${mime};base64,${buf.toString('base64')}`;
+  }
+
   // Đính kèm file vào task (multipart/form-data)
   uploadAttachment(issueId, { name, type, data }) {
     const form = new FormData();
@@ -373,7 +387,8 @@ class YouTrack {
         fields:
           'id,idReadable,summary,description,created,updated,reporter(fullName),project(name),' +
           'customFields(name,value(name,fullName,login,presentation,minutes)),' +
-          'comments(id,text,created,updated,deleted,author(fullName,login),reactions(id,reaction,author(login,fullName))),' +
+          'attachments(id,name,url,mimeType),' +
+          'comments(id,text,created,updated,deleted,author(fullName,login),attachments(id,name,url,mimeType),reactions(id,reaction,author(login,fullName))),' +
           'links(direction,linkType(name,sourceToTarget,targetToSource),issues(idReadable,summary,resolved))',
       },
     });

@@ -276,6 +276,7 @@ ipcMain.handle('log:export', async () => {
 ipcMain.handle('log:open', () => shell.openPath(log.dir()));
 ipcMain.handle('log:clear', () => { log.clear(); return true; });
 ipcMain.on('log:client', (_e, level, msg) => (level === 'error' ? log.error : log.info)('ui', String(msg).slice(0, 2000)));
+ipcMain.handle('file:image', (_e, url) => client().fetchFile(url));
 ipcMain.handle('tasks:detail', (_e, id) => client().detail(id));
 ipcMain.handle('tasks:comment', (_e, id, text) => client().addComment(id, text));
 ipcMain.handle('comment:update', (_e, id, cid, text) => client().updateComment(id, cid, text));

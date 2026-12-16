@@ -9,6 +9,9 @@ const Ed = (() => {
     const codes = [];
     let s = String(src).replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
     s = esc(s);
+    // ảnh: ![mô tả](tên-file-đính-kèm){width=70%} — nạp ảnh thật ở hydrate()
+    s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)(?:\{width=(\d{1,4}(?:%|px)?)\})?/g, (_, alt, src, w) =>
+      '<img class="md-img" alt="' + alt + '" data-src="' + src + '"' + (w ? ' data-w="' + w + '"' : '') + '>');
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, '<a href="$2">$1</a>');
     s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2">$2</a>');
     s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
@@ -64,6 +67,7 @@ const Ed = (() => {
       case 'code': return '`' + c.textContent + '`';
       case 'a': return c.getAttribute('href') ? `[${inner()}](${c.getAttribute('href')})` : inner();
       case 'br': return '  \n';
+      case 'img': { const src = c.getAttribute('data-src'); return src ? `![${c.getAttribute('alt') || ''}](${src})${c.getAttribute('data-w') ? '{width=' + c.getAttribute('data-w') + '}' : ''}` : ''; }
       default: return inner();
     }
   }
@@ -89,6 +93,26 @@ const Ed = (() => {
     return out.filter(x => x !== '').join('\n\n');
   }
   const htmlToMd = root => blocks(root);
+
+  // ---------- Ảnh đính kèm ----------
+  // Ảnh trong mô tả/comment là tên file đính kèm; cần token để tải nên giao cho app (resolver) lấy rồi gắn dạng data URL.
+  let resolver = null;
+  const setImageResolver = fn => { resolver = fn; };
+  async function hydrate(root) {
+    for (const img of root.querySelectorAll('img.md-img[data-src]:not([data-done])')) {
+      img.dataset.done = '1';
+      if (img.dataset.w) img.style.width = img.dataset.w.endsWith('%') || img.dataset.w.endsWith('px') ? img.dataset.w : img.dataset.w + 'px';
+      img.classList.add('loading');
+      const src = img.dataset.src;
+      Promise.resolve(resolver ? resolver(src) : null).then(url => {
+        img.classList.remove('loading');
+        if (url) img.src = url;
+        else { img.classList.add('broken'); img.title = 'Không tải được ảnh: ' + src; }
+      }).catch(() => { img.classList.remove('loading'); img.classList.add('broken'); img.title = 'Không tải được ảnh: ' + src; });
+    }
+  }
+  const render = md => mdToHtml(md);
+  const renderInto = (el, md) => { el.innerHTML = mdToHtml(md); hydrate(el); };
 
   // ---------- Chọn emoji ----------
   let pop = null;
@@ -141,7 +165,7 @@ const Ed = (() => {
     let mode = 'v', savedRange = null;
 
     const syncEmpty = () => vis.classList.toggle('empty', !vis.textContent.trim() && !vis.querySelector('li,pre,img'));
-    const setVisual = text => { vis.innerHTML = mdToHtml(text) || '<p><br></p>'; syncEmpty(); };
+    const setVisual = text => { vis.innerHTML = mdToHtml(text) || '<p><br></p>'; syncEmpty(); hydrate(vis); };
     const getMd = () => (mode === 'm' ? md.value : htmlToMd(vis)).replace(/\s+$/, '');
     const setMd = text => { md.value = text || ''; setVisual(text); };
     vis.addEventListener('input', syncEmpty);
@@ -227,5 +251,5 @@ const Ed = (() => {
     return new Date(ms).toLocaleDateString('vi-VN');
   };
 
-  return { createEditor, mdToHtml, htmlToMd, render: mdToHtml, pickEmoji, relTime, esc };
+  return { createEditor, mdToHtml, htmlToMd, render, renderInto, hydrate, setImageResolver, pickEmoji, relTime, esc };
 })();

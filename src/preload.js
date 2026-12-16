@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('api', {
   setState: call('tasks:setState'),
   createTask: call('tasks:create'),
   taskDetail: call('tasks:detail'),
+  fetchImage: call('file:image'),
   addComment: call('tasks:comment'),
   updateComment: call('comment:update'),
   deleteComment: call('comment:delete'),
