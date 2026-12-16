@@ -232,9 +232,23 @@
       <label><span data-i18n="proj.name"></span> <input id="pn-name" required maxlength="80"></label>
       <label><span data-i18n="proj.shortName"></span> <input id="pn-short" required maxlength="10" pattern="[A-Za-z][A-Za-z0-9_]*"></label>
       <label><span data-i18n="proj.description"></span> <input id="pn-desc" maxlength="500"></label>
+      <label><span data-i18n="proj.template"></span>
+        <select id="pn-template"></select></label>
+      <small id="pn-tpl-desc"></small>
       <small data-i18n="proj.newNote"></small>
       <div id="pn-msg" class="msg"></div>
       <div class="actions"><button class="primary" data-i18n="proj.create"></button><button type="button" id="pn-cancel" data-i18n="common.cancel"></button></div>
+    </form>
+  </dialog>
+  <dialog id="pedlg">
+    <form id="pe-form" class="plain">
+      <h3 data-i18n="proj.editTitle"></h3>
+      <label><span data-i18n="proj.name"></span> <input id="pe-name" required maxlength="80"></label>
+      <label><span data-i18n="proj.shortName"></span> <input id="pe-short" required maxlength="10" pattern="[A-Za-z][A-Za-z0-9_]*"></label>
+      <label><span data-i18n="proj.description"></span> <input id="pe-desc" maxlength="500"></label>
+      <label class="row"><input id="pe-arch" type="checkbox"> <span data-i18n="proj.archiveIt"></span></label>
+      <div id="pe-msg" class="msg"></div>
+      <div class="actions"><button class="primary" data-i18n="common.save"></button><button type="button" id="pe-cancel" data-i18n="common.cancel"></button></div>
     </form>
   </dialog>
   <script src="../locales/vi.js"></script>

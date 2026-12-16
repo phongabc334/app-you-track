@@ -5,6 +5,8 @@ document.documentElement.lang = I18n.lang();
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 let data = { tasks: [], error: null }, settings = {};
+let myLogin = null;
+api.getMe().then(m => { myLogin = m?.login; render(); }).catch(() => {});
 let projView = null; // đang xem toàn bộ task của một dự án (từ tab Dự án)
 let filter = 'all', source = 'mine', viewTasks = [], viewError = null, states = [], detailId = null;
 
@@ -120,6 +122,8 @@ function rowEl(t, k) {
   key.onclick = () => api.openUrl(t.url);
   const sum = el('div', 'sum');
   const meta = el('div', 'meta', [t.projectName, t.type, t.estMin != null ? 'Est ' + fmtEst(t.estMin) : '', t.priority].filter(Boolean).join(' · '));
+  const others = (t.assignees || []).filter(u => u.login !== myLogin);
+  if (others.length) meta.append(el('span', 'assignee', ' · ' + tr('list.assignedTo', others.map(u => u.name).join(', '))));
   const miss = Rules.missingKI(t);
   if (miss.length) meta.append(el('span', 'miss', '  ' + tr('list.missingKi', miss.map(n => I18n.field(n)).join(', '))));
   sum.append(el('div', '', t.summary), meta);
@@ -897,10 +901,21 @@ function fillProject(p, body, stats) {
     act(tr('proj.issuesWeb'), () => web('/issues?q=' + encodeURIComponent('project: {' + p.shortName + '}'))),
     ...(canKb ? [act(tr('proj.kb'), () => web('/articles/' + p.shortName))] : []),
   );
+  const canAdmin = hasPerm(p, /project-(update|admin)|PROJECT_ADMIN/i);
+  if (canAdmin) bar.append(act(tr('proj.edit'), () => openProjectEdit(p)), act(tr('proj.addMember'), () => addMemberUi(p, body)));
   body.append(bar);
   const rows = el('div', 'pgrid');
   const cell = (k, v) => { const c = el('div', 'cell'); c.append(el('small', '', k), el('div', '', v)); return c; };
-  rows.append(cell(tr('proj.leader'), p.leader ? (p.leader.fullName || p.leader.login) : '—'), cell(tr('proj.members', p.members.length), p.members.map(u => u.fullName || u.login).join(', ') || '—'));
+  rows.append(cell(tr('proj.leader'), p.leader ? (p.leader.fullName || p.leader.login) : '—'));
+  { const c = el('div', 'cell'); c.append(el('small', '', tr('proj.members', p.members.length)));
+    const wrap = el('div', 'chips');
+    for (const u of p.members) {
+      const chip = el('span', 'chip', u.fullName || u.login);
+      if (canAdmin && u.id && u.own !== false) { const x = el('button', 'x', '✕'); x.title = tr('proj.removeMember'); x.onclick = ev => { ev.stopPropagation(); removeMemberUi(p, u); }; chip.append(x); }
+      wrap.append(chip);
+    }
+    if (!p.members.length) wrap.textContent = '—';
+    c.append(wrap); rows.append(c); }
   if (p.boards.length) { const c = el('div', 'cell'); c.append(el('small', '', tr('proj.boards'))); for (const b of p.boards) { const a = el('a', '', b.name); a.href = '#'; a.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); web('/agiles/' + b.id); }; c.append(a, document.createTextNode(' ')); } rows.append(c); }
   const caps = [[/CREATE_ISSUE$/, () => tr('proj.capCreate')], [/UPDATE_ISSUE$/, () => tr('proj.capUpdate')], [/DELETE_ISSUE$/, () => tr('proj.capDelete')], [/CREATE_COMMENT$/, () => tr('proj.capComment')], [/CREATE_ARTICLE$/, () => tr('proj.capKb')], [/project-(update|admin)/i, () => tr('proj.capAdmin')]];
   const c = el('div', 'cell'); c.append(el('small', '', tr('proj.myRights')));
@@ -910,6 +925,42 @@ function fillProject(p, body, stats) {
   body.append(rows);
   loadProjectStats(p, stats);
 }
+
+async function projAction(fn, okMsg) {
+  const msg = $('#p-msg');
+  try { await fn(); await loadProjectsTab(); $('#p-msg').textContent = okMsg; } catch (e) { msg.textContent = tr('proj.actionError', clean(e)); }
+}
+function removeMemberUi(p, u) {
+  if (!confirm(tr('proj.confirmRemove', u.fullName || u.login, p.name))) return;
+  projAction(() => api.removeProjectMember(p.id, u.id), tr('proj.removed', u.fullName || u.login));
+}
+async function addMemberUi(p, body) {
+  let box = body.querySelector('.addmember');
+  if (box) { box.remove(); return; }
+  box = el('div', 'addmember');
+  const sel = el('select'), ok = el('button', 'primary', tr('proj.addMember'));
+  sel.append(new Option(tr('proj.loading'), ''));
+  box.append(sel, ok); body.append(box);
+  try {
+    const have = new Set(p.members.map(m => m.id));
+    const users = (await api.listUsers()).filter(u => !u.banned && !have.has(u.id));
+    sel.replaceChildren(new Option(tr('proj.pickUser'), ''), ...users.map(u => new Option((u.fullName || u.login) + ' (' + u.login + ')', u.id)));
+  } catch (e) { sel.replaceChildren(new Option(tr('proj.actionError', clean(e)), '')); }
+  ok.onclick = ev => { ev.stopPropagation(); if (sel.value) projAction(() => api.addProjectMember(p.id, sel.value), tr('proj.added')); };
+}
+let editing = null;
+function openProjectEdit(p) {
+  editing = p;
+  $('#pe-name').value = p.name; $('#pe-short').value = p.shortName; $('#pe-desc').value = p.description; $('#pe-arch').checked = p.archived;
+  $('#pe-msg').textContent = ''; $('#pedlg').showModal();
+}
+$('#pe-cancel').onclick = () => $('#pedlg').close();
+$('#pe-form').onsubmit = async e => {
+  e.preventDefault();
+  const p = editing, data = { name: $('#pe-name').value.trim(), shortName: $('#pe-short').value.trim().toUpperCase(), description: $('#pe-desc').value.trim(), archived: $('#pe-arch').checked };
+  if (data.shortName !== p.shortName && !confirm(tr('proj.confirmShort', p.shortName, data.shortName))) return;
+  try { await api.updateProject(p.id, data); $('#pedlg').close(); await loadProjectsTab(); $('#p-msg').textContent = tr('proj.saved', data.name); } catch (err) { $('#pe-msg').textContent = clean(err); }
+};
 
 async function loadProjectStats(p, stats) {
   stats.textContent = '…';
@@ -921,11 +972,21 @@ async function loadProjectStats(p, stats) {
 
 $('#p-search').oninput = renderProjects;
 $('#p-archived').onchange = renderProjects;
-$('#p-new').onclick = () => { $('#p-form').reset(); $('#pn-msg').textContent = ''; $('#pdlg').showModal(); };
+let templates = null;
+async function loadTemplates() {
+  const sel = $('#pn-template');
+  if (!templates) {
+    try { templates = await api.projectTemplates(); } catch { templates = []; }
+  }
+  sel.replaceChildren(new Option(tr('proj.tplBasic'), ''), ...templates.map(t => { const o = new Option(t.name, t.id); o.title = t.description || ''; o.dataset.desc = t.description || ''; return o; }));
+  sel.onchange = () => { $('#pn-tpl-desc').textContent = sel.selectedOptions[0]?.dataset.desc || ''; };
+  sel.onchange();
+}
+$('#p-new').onclick = () => { $('#p-form').reset(); $('#pn-msg').textContent = ''; $('#pdlg').showModal(); loadTemplates(); };
 $('#pn-cancel').onclick = () => $('#pdlg').close();
 $('#p-form').onsubmit = async e => {
   e.preventDefault();
   const name = $('#pn-name').value.trim(), shortName = $('#pn-short').value.trim().toUpperCase();
   if (!confirm(tr('proj.confirmCreate', name, shortName))) return;
-  try { await api.createProject({ name, shortName, description: $('#pn-desc').value.trim() }); $('#pdlg').close(); await loadProjectsTab(); $('#p-msg').textContent = tr('proj.created', shortName); } catch (err) { $('#pn-msg').textContent = clean(err); }
+  try { await api.createProject({ name, shortName, description: $('#pn-desc').value.trim(), template: $('#pn-template').value }); $('#pdlg').close(); await loadProjectsTab(); $('#p-msg').textContent = tr('proj.created', shortName); } catch (err) { $('#pn-msg').textContent = clean(err); }
 };

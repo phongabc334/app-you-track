@@ -65,7 +65,7 @@ class YouTrack {
   // Thông tin quản lý dự án: mô tả, trưởng dự án, thành viên, bảng Agile và quyền của tài khoản trên từng dự án
   async projectsInfo() {
     const [ps, agiles, perms, me] = await Promise.all([
-      this.req('/admin/projects', { query: { fields: 'id,name,shortName,description,archived,leader(id,login,fullName),team(users(id,login,fullName))', $top: 200 } }),
+      this.req('/admin/projects', { query: { fields: 'id,name,shortName,description,archived,leader(id,login,fullName),team(users(id,login,fullName),ownUsers(id))', $top: 200 } }),
       this.req('/agiles', { query: { fields: 'id,name,projects(shortName)', $top: 100 } }).catch(() => []),
       this.req('/permissions/cache', { query: { fields: 'permission(key),global,projects(shortName)', $top: 500 } }).catch(() => []),
       this.me(),
@@ -77,7 +77,7 @@ class YouTrack {
       projects: ps.map(p => ({
         id: p.id, name: p.name, shortName: p.shortName, description: p.description || '', archived: !!p.archived,
         leader: p.leader ? { login: p.leader.login, fullName: p.leader.fullName } : null,
-        members: (p.team?.users || []).map(u => ({ login: u.login, fullName: u.fullName })),
+        members: (p.team?.users || []).map(u => ({ own: (p.team.ownUsers || []).some(o => o.id === u.id), id: u.id, login: u.login, fullName: u.fullName })),
         boards: agiles.filter(a => (a.projects || []).some(x => x.shortName === p.shortName)).map(a => ({ id: a.id, name: a.name })),
         perms: perms.filter(x => (x.projects || []).some(y => y.shortName === p.shortName)).map(x => short(x.permission.key)),
       })),
@@ -95,9 +95,42 @@ class YouTrack {
   }
 
   // Tạo dự án mới (cần quyền tạo dự án); tài khoản hiện tại làm trưởng dự án
-  async createProject({ name, shortName, description }) {
+  async createProject({ name, shortName, description, template }) {
     const me = await this.me();
-    return this.req('/admin/projects', { method: 'POST', query: { fields: 'id,name,shortName' }, body: { name, shortName, description: description || '', leader: { id: me.id } } });
+    const query = { fields: 'id,name,shortName' };
+    if (template) query.template = template; // scrum | kanban; bỏ trống = dự án cơ bản
+    return this.req('/admin/projects', { method: 'POST', query, body: { name, shortName, description: description || '', leader: { id: me.id } } });
+  }
+
+  // Sửa dự án: chỉ gửi các trường có trong data (name, shortName, description, archived)
+  updateProject(id, data) {
+    const body = {};
+    for (const k of ['name', 'shortName', 'description', 'archived']) if (data[k] !== undefined) body[k] = data[k];
+    return this.req('/admin/projects/' + encodeURIComponent(id), { method: 'POST', query: { fields: 'id,name,shortName' }, body });
+  }
+  // Mẫu dự án của server (giống ô "Template" khi tạo dự án trên web)
+  projectTemplates() {
+    return this.req('/admin/projectTemplates', { query: { fields: '$type,id,name,description', $top: -1, listAll: true } });
+  }
+  // Trường Assignee của dự án + bundle người dùng của nó (web cũng thêm người vào đây để họ nhận được việc)
+  async assigneeBundle(projectId) {
+    const list = await this.req(`/admin/projects/${encodeURIComponent(projectId)}/customFields`, { query: { fields: 'id,field(name),bundle(id,$type)', $top: 100 } }).catch(() => []);
+    const f = list.find(x => /^assignee$/i.test(x.field?.name || '') && x.bundle?.$type === 'UserBundle');
+    return f ? `/admin/projects/${encodeURIComponent(projectId)}/fields/${f.id}/bundle/individuals` : null;
+  }
+  // Thêm vào team (POST team/ownUsers), rồi vào danh sách Assignee của dự án
+  async addMember(projectId, userId) {
+    await this.req(`/admin/projects/${encodeURIComponent(projectId)}/team/ownUsers`, { method: 'POST', query: { fields: 'id' }, body: { id: userId } });
+    const path = await this.assigneeBundle(projectId);
+    if (path) await this.req(path, { method: 'POST', query: { fields: 'id' }, body: { id: userId } }).catch(e => log.error('project', 'Thêm vào Assignee lỗi: ' + e.message));
+  }
+  async removeMember(projectId, userId) {
+    await this.req(`/admin/projects/${encodeURIComponent(projectId)}/team/ownUsers/${encodeURIComponent(userId)}`, { method: 'DELETE' });
+    const path = await this.assigneeBundle(projectId);
+    if (path) await this.req(path + '/' + encodeURIComponent(userId), { method: 'DELETE' }).catch(() => {});
+  }
+  listUsers() {
+    return this.req('/users', { query: { fields: 'id,login,fullName,banned', $top: 500 } });
   }
 
   normalize(i) {
@@ -123,6 +156,7 @@ class YouTrack {
       resolved: i.resolved || null,
       reporter: i.reporter?.fullName || i.reporter?.login || '',
       reporterLogin: i.reporter?.login || '',
+      assignees: [].concat(cf('Assignee') ?? []).filter(Boolean).map(u => ({ login: u.login || '', name: u.fullName || u.login || u.name || '' })),
       severity: label(cf('Mức độ lỗi')) || '',
       env: label(cf('Môi trường lỗi')) || '',
       reopen: typeof cf('Số lần mở lại') === 'number' ? cf('Số lần mở lại') : 0,

@@ -67,6 +67,7 @@ input.w2 { width:140px; }
 #kichip.leave { background:var(--sel); color:var(--ind-tx); }
 .plainlist { list-style:none; padding:0; margin:0; display:grid; gap:4px; }
 .plainlist li { display:flex; gap:8px; align-items:center; }
+.assignee { color:var(--tx); font-weight:600; }
 .miss { color:var(--amb-tx); font-size:.86em; }
 .lk { margin:6px 0; font-size:.93em; }
 .lk s { color:var(--mut); }
@@ -241,6 +242,12 @@ select.state { color:var(--c); background-color:var(--cb); border-color:var(--cl
 .pactions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
 .pgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:10px; }
 .pgrid .cell small { color:var(--mute); display:block; margin-bottom:2px; }
+.chips { display:flex; flex-wrap:wrap; gap:4px; }
+.chip { background:var(--soft2); border-radius:12px; padding:2px 4px 2px 10px; font-size:.9em; }
+.chip:not(:has(.x)) { padding-right:10px; }
+.chip .x { border:0; background:none; padding:0 4px; margin-left:2px; color:var(--mut); cursor:pointer; }
+.chip .x:hover { color:#e55; }
+.addmember { display:flex; gap:8px; margin-top:10px; }
 .caps { display:flex; flex-wrap:wrap; gap:4px; }
 .badge.ok { background:rgba(40,160,80,.18); }
 .badge.off { opacity:.55; }

@@ -320,6 +320,11 @@ ipcMain.handle('projects:count', async (_e, key) => {
   return { open, over, mine };
 });
 ipcMain.handle('projects:create', (_e, data) => client().createProject(data));
+ipcMain.handle('projects:templates', () => client().projectTemplates());
+ipcMain.handle('projects:update', (_e, id, data) => client().updateProject(id, data));
+ipcMain.handle('projects:addMember', (_e, id, uid) => client().addMember(id, uid));
+ipcMain.handle('projects:removeMember', (_e, id, uid) => client().removeMember(id, uid));
+ipcMain.handle('projects:users', () => client().listUsers());
 ipcMain.handle('projects:requirements', (_e, id) => client().requirements(id).catch(e => { log.error('requirements', e.message); return null; }));
 ipcMain.handle('projects:template', (_e, id) => client().draftTemplate(id).catch(() => ''));
 ipcMain.handle('projects:fields', (_e, id) => client().projectFields(id));
