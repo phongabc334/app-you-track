@@ -109,7 +109,6 @@
           <label><span data-i18n="settings.remindEvery"></span> <input id="s-remind" type="number" min="5"></label>
           <label><span data-i18n="settings.snooze"></span> <input id="s-snooze" type="number" min="5"></label>
         </div>
-        <label class="row"><input id="s-popup" type="checkbox"> <span data-i18n="settings.popup"></span></label>
 
         <h3 data-i18n="settings.reminderTypes"></h3>
         <label class="row"><input id="s-nonotask" type="checkbox"> <span data-i18n="settings.noTaskBefore"></span> <input id="s-checkt" class="w2" placeholder="09:00, 14:00"><span data-i18n="settings.noTaskMiddle"></span> <input id="s-pre" type="number" min="5" class="w"> <span data-i18n="settings.noTaskAfter"></span></label>
@@ -121,6 +120,8 @@
           <label class="row"><input id="s-newtask" type="checkbox"> <span data-i18n="settings.evNewTask"></span></label>
           <label class="row"><input id="s-bug" type="checkbox"> <span data-i18n="settings.evBug"></span></label>
           <label class="row"><input id="s-reopen" type="checkbox"> <span data-i18n="settings.evReopen"></span></label>
+          <label class="row"><input id="s-state" type="checkbox"> <span data-i18n="settings.evState"></span></label>
+          <label class="row"><input id="s-testing" type="checkbox"> <span data-i18n="settings.evTesting"></span></label>
           <label class="row"><input id="s-duechg" type="checkbox"> <span data-i18n="settings.evDueChange"></span></label>
           <label class="row"><input id="s-comment" type="checkbox"> <span data-i18n="settings.evComment"></span></label>
           <label class="row"><input id="s-evwh" type="checkbox"> <span data-i18n="settings.evWorkHours"></span></label>
@@ -196,7 +197,7 @@
 
   <!-- Chi tiết task -->
   <dialog id="detail">
-    <div class="dhead"><button id="d-back" hidden></button><h2 id="d-title"></h2><button id="d-web" data-i18n-title="detail.openWeb">↗ Web</button><button id="d-close">✕</button></div>
+    <div class="dhead"><button id="d-back" hidden></button><h2 id="d-title"></h2><button id="d-child" data-i18n="detail.addChild" data-i18n-title="detail.addChildTitle"></button><button id="d-web" data-i18n-title="detail.openWeb">↗ Web</button><button id="d-close">✕</button></div>
     <div id="d-meta" class="dgrid"></div>
     <div id="d-links"></div>
     <div id="d-desc" class="md"></div>

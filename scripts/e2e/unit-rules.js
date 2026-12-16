@@ -97,5 +97,16 @@ a = ev([t({ ...base[0], lastComment: { at: 5, login: 'dev2' } })]); assert.deepS
 assert.deepStrictEqual(tg(ev(base, cfg, [t({ key: 'M-1' })])), ['mention']);
 assert.deepStrictEqual(ev([...base, t({ key: 'G-2', type: 'Bug', reporterLogin: 'qa1' })], { ...cfg, notifyBug: false }), [], 'tắt thông báo bug');
 assert.deepStrictEqual(ev([t({ ...base[0], due: 5 })], { ...cfg, notifyDueChange: false }), [], 'tắt thông báo đổi hạn');
-assert.deepStrictEqual(ev([t({ ...base[0], state: 'Testing' })]), [], 'đổi sang Testing không báo');
+a = ev([t({ ...base[0], state: 'Testing' })]); assert.deepStrictEqual(tg(a), ['statechange']); assert.match(a[0].body, /In Progress → Testing/); console.log('  ✓ đổi trạng thái:', a[0].body);
+assert.deepStrictEqual(ev([t({ ...base[0], state: 'Testing' })], { ...cfg, notifyState: false }), [], 'tắt thông báo đổi trạng thái');
+// việc đã đóng (rời danh sách đang mở) vẫn báo trạng thái cuối
+const dep = diffEvents({ tasks: [], departed: [t({ ...base[0], state: 'Closed', resolved: 1 })], mentions: [], seen: snap, me: 'me', cfg }).alerts;
+assert.deepStrictEqual(tg(dep), ['statechange']); assert.match(dep[0].body, /In Progress → Closed/);
+// QA phụ trách: việc mới sang Testing mới báo; lần đầu (chưa có mốc testing) chỉ lập mốc
+const q = t({ key: 'Q-1', summary: 'cần test', assignee: 'Dev A' });
+const seenQ = diffEvents({ tasks: base, mentions: [], testing: [], seen: snap, me: 'me', cfg }).seen;
+assert.deepStrictEqual(diffEvents({ tasks: base, mentions: [], testing: [q], seen: snap, me: 'me', cfg }).alerts, [], 'chưa có mốc testing thì không báo');
+a = diffEvents({ tasks: base, mentions: [], testing: [q], seen: seenQ, me: 'me', cfg }).alerts; assert.deepStrictEqual(tg(a), ['testing']); assert.match(a[0].body, /Q-1.*Dev A/);
+assert.deepStrictEqual(diffEvents({ tasks: base, mentions: [], testing: [q], seen: diffEvents({ tasks: base, mentions: [], testing: [q], seen: snap, me: 'me', cfg }).seen, me: 'me', cfg }).alerts, [], 'đã báo rồi không báo lại');
+console.log('  ✓ QA phụ trách:', a[0].body.split('\n')[0]);
 console.log('✅ kiểm thử sự kiện đạt');

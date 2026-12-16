@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('api', {
   markDone: call('tasks:done'),
   setDue: call('tasks:setDue'),
   setState: call('tasks:setState'),
+  taskStates: call('tasks:states'),
   createTask: call('tasks:create'),
   taskDetail: call('tasks:detail'),
   fetchImage: call('file:image'),

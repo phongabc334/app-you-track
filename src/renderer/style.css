@@ -252,3 +252,7 @@ select.state { color:var(--c); background-color:var(--cb); border-color:var(--cl
 .badge.ok { background:rgba(40,160,80,.18); }
 .badge.off { opacity:.55; }
 .badge.over { background:rgba(220,60,60,.2); }
+
+li.task.child { border-left-style:dashed; position:relative; }
+li.task.child::before { content:'↳'; position:absolute; left:-20px; top:50%; transform:translateY(-50%); color:var(--mut); }
+.parentref { color:var(--mut); }

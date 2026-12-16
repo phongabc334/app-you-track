@@ -95,7 +95,25 @@ function render() {
     .sort((a, b) => (a.t.due ?? Infinity) - (b.t.due ?? Infinity));
 
   $('#empty').hidden = rows.length > 0;
-  $('#list').replaceChildren(...rows.map(({ t, k }) => rowEl(t, k)));
+  // Hiển thị dạng cây: việc con nằm ngay dưới việc cha (nếu cha cũng đang hiện trong danh sách) và thụt vào
+  const byKey = new Map(rows.map(x => [x.t.key, x])), kids = new Map(), roots = [];
+  for (const x of rows) {
+    const p = (x.t.parentKeys || []).find(pk => byKey.has(pk) && pk !== x.t.key);
+    if (p) (kids.get(p) || kids.set(p, []).get(p)).push(x); else roots.push(x);
+  }
+  const out = [], seenKeys = new Set();
+  const walk = (x, depth) => {
+    if (seenKeys.has(x.t.key)) return;
+    seenKeys.add(x.t.key);
+    const li = rowEl(x.t, x.k);
+    if (depth) { li.classList.add('child'); li.style.marginLeft = Math.min(depth, 4) * 28 + 'px'; }
+    else if (x.t.parentKeys?.length) li.querySelector('.meta')?.append(el('span', 'parentref', ' · ↳ ' + tr('list.childOf', x.t.parentKeys[0]))); // cha không nằm trong danh sách đang xem
+    out.push(li);
+    (kids.get(x.t.key) || []).forEach(c => walk(c, depth + 1));
+  };
+  roots.forEach(x => walk(x, 0));
+  rows.forEach(x => walk(x, 0)); // phòng vòng cha-con (không có gốc): vẫn hiện đủ
+  $('#list').replaceChildren(...out);
 }
 
 function renderChip() {
@@ -116,6 +134,14 @@ const TONES = [
 ];
 const stateTone = s => (TONES.find(([, re]) => re.test(s || '')) || [isResolvedName(s) ? 'done' : 'new'])[0];
 
+// Trạng thái hợp lệ theo từng dự án (mỗi dự án có bundle State riêng), nạp một lần rồi dùng lại
+const projStates = {}, projStatesLoading = new Set();
+function loadProjStates(t) {
+  if (!t.project || projStates[t.project] || projStatesLoading.has(t.project)) return;
+  projStatesLoading.add(t.project);
+  api.taskStates(t.id, t.project).then(list => { projStates[t.project] = list; render(); }).catch(() => { projStatesLoading.delete(t.project); });
+}
+
 function rowEl(t, k) {
   const li = el('li', 'task ' + (t.resolved ? 'resolved' : k));
   const key = el('span', 'key', t.key);
@@ -131,7 +157,8 @@ function rowEl(t, k) {
   sum.onclick = () => openDetail(t);
 
   const sel = el('select');
-  const opts = [...new Set([t.state, ...states].filter(Boolean))];
+  const own = projStates[t.project] || [], opts = own.includes(t.state) ? own : [t.state, ...own].filter(Boolean); // giữ thứ tự của dự án
+  loadProjStates(t);
   sel.replaceChildren(...opts.map(s => { const o = new Option(s, s); o.dataset.tone = stateTone(s); return o; }));
   sel.value = t.state;
   sel.className = 'state';
@@ -186,6 +213,7 @@ async function openDetail(t, { push = false } = {}) {
   $('#d-back').hidden = !detailStack.length;
   $('#d-back').textContent = detailStack.length ? '← ' + detailStack[detailStack.length - 1].key : '';
   $('#d-web').onclick = () => api.openUrl(webUrl(t.key));
+  $('#d-child').onclick = () => startChildTask(t);
   $('#d-title').textContent = `${t.key} — ${t.summary}`;
   $('#d-meta').replaceChildren(el('small', '', tr('common.loading')));
   $('#d-desc').textContent = '';
@@ -530,10 +558,11 @@ async function loadFields() {
     const tp = ctl('Loại việc');
     if (tp) tp.onchange = refreshHint;
     refreshHint();
-    loadParents();
+    await loadParents();
   } catch (e) { box.textContent = tr('create.fieldsError', clean(e)); }
 }
 // Danh sách việc cha để chọn: các việc chưa đóng trong dự án đang chọn; Feature (loại việc cha theo quy định) xếp lên đầu
+let pendingParent = null; // task cha chọn sẵn từ màn chi tiết
 async function loadParents() {
   const sel = $('#n-parent'), keep = sel.value;
   sel.replaceChildren(new Option(tr('create.parentChoose'), ''));
@@ -542,19 +571,29 @@ async function loadParents() {
   try {
     const list = (await api.queryTasks('project: {' + short + '} #Unresolved')).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
     const mk = t => { const o = new Option(t.key + ' — ' + t.summary + (t.due ? ' (' + tr('common.dueAt', new Date(t.due).toLocaleString(I18n.locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) + ')' : ''), t.key); if (t.due) o.dataset.due = t.due; return o; };
-    const feat = list.filter(t => String(t.type).toLowerCase() === 'feature'), rest = list.filter(t => String(t.type).toLowerCase() !== 'feature');
-    for (const [label, items] of [[tr('create.parentFeature'), feat], [tr('create.parentOther'), rest]]) {
-      if (!items.length) continue;
-      const g = document.createElement('optgroup');
-      g.label = label;
-      g.append(...items.map(mk));
-      sel.append(g);
-    }
-    if (!list.length) sel.options[0].text = tr('create.parentEmpty');
+    sel.append(...list.map(mk)); // task thuộc loại việc nào cũng làm cha được
+    if (pendingParent && !list.some(t => t.key === pendingParent.key)) sel.append(mk(pendingParent));
+    if (!list.length && !pendingParent) sel.options[0].text = tr('create.parentEmpty');
     if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
   } catch (e) { sel.options[0].text = tr('create.parentError'); }
 }
 
+// Từ màn chi tiết: mở form tạo task, chọn sẵn dự án + task cha, đánh dấu là task con
+async function startChildTask(t) {
+  const short = String(t.key).replace(/-\d+$/, '');
+  $('#detail').close();
+  $('header nav button[data-tab=new]').click();
+  await loadProjects();
+  const sel = $('#n-project'), o = [...sel.options].find(x => x.dataset.short === short);
+  if (!o) { $('#n-msg').textContent = tr('create.parentProjectMissing', short); return; }
+  pendingParent = { key: t.key, summary: t.summary, due: t.due };
+  sel.value = o.value;
+  $('#n-ischild').checked = true;
+  refreshRelation();
+  await loadFields();
+  $('#n-parent').value = t.key;
+  pendingParent = null;
+}
 $('#n-project').onchange = loadFields; // loadFields cũng nạp lại danh sách việc cha
 // Mặc định là task cha; tick "Đánh dấu đây là task con" thì phải chọn task cha để gắn vào
 function refreshRelation() {
@@ -662,7 +701,7 @@ const map = {
   checkTimes: '#s-checkt', preCheckMinutes: '#s-pre', kiTypes: '#s-kitypes', holdStates: '#s-hold',
 };
 const checks = {
-  notifyNoTask: '#s-nonotask', notifyDue: '#s-notifydue', autoStart: '#s-auto', popupAlerts: '#s-popup', notifyEvents: '#s-events', notifyNewTask: '#s-newtask', notifyBug: '#s-bug', notifyReopen: '#s-reopen',
+  notifyNoTask: '#s-nonotask', notifyDue: '#s-notifydue', autoStart: '#s-auto', notifyEvents: '#s-events', notifyNewTask: '#s-newtask', notifyBug: '#s-bug', notifyReopen: '#s-reopen', notifyState: '#s-state', notifyTesting: '#s-testing',
   notifyDueChange: '#s-duechg', notifyComment: '#s-comment', eventsOnlyWorkHours: '#s-evwh',
   notifyBriefing: '#s-brief', notifyStale: '#s-stale', debugLog: '#s-debuglog', autoUpdate: '#s-autoupdate',
 };

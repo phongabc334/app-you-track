@@ -21,11 +21,12 @@ const DEFAULTS = {
   autoUpdate: true, // tự kiểm tra bản mới
   debugLog: false, // ghi log chi tiết (bước thực hiện, request/response) để dò lỗi
   stateField: 'State',
-  popupAlerts: true,
   snoozeMinutes: 30,
   notifyEvents: true, // bật/tắt toàn bộ nhóm thông báo sự kiện bên dưới
   notifyNewTask: true, // được giao việc mới
   notifyBug: true, // có bug mới được giao (Tester log bug)
+  notifyState: true, // việc của mình bị đổi trạng thái
+  notifyTesting: true, // việc chuyển sang Testing mà mình là QA phụ trách
   notifyReopen: true, // việc bị mở lại (Reopened)
   notifyDueChange: true, // hạn bị người khác đổi
   notifyComment: true, // comment mới / được @mention

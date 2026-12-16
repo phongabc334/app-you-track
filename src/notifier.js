@@ -166,13 +166,14 @@ const metaOf = t => ({ state: t.state, due: t.due ?? null, reopen: t.reopen || 0
  *  - hạn bị đổi, comment mới, được @mention
  * Việc do chính mình tạo ra thì không báo.
  */
-function diffEvents({ tasks, mentions, seen, me, cfg = {} }) {
+function diffEvents({ tasks, mentions, testing, departed, seen, me, cfg = {} }) {
   const on = k => cfg[k] !== false;
   const next = {
     assigned: tasks.map(t => t.key),
     mentions: mentions ? mentions.map(t => t.key) : seen?.mentions || [],
     comments: {},
     meta: {},
+    testing: testing ? testing.map(t => t.key) : seen?.testing, // việc đang ở Testing mà mình là QA phụ trách
   };
   for (const t of tasks) { if (t.lastComment) next.comments[t.key] = t.lastComment.at; next.meta[t.key] = metaOf(t); }
   if (!seen) return { alerts: [], seen: next };
@@ -211,6 +212,21 @@ function diffEvents({ tasks, mentions, seen, me, cfg = {} }) {
   }
 
   const freshKeys = new Set(fresh.map(t => t.key));
+
+  // Trạng thái việc của mình bị đổi (vd sang Testing, On Hold…); Reopened đã có thông báo riêng ở trên
+  if (on('notifyState')) {
+    const isRe = s => String(s).toLowerCase() === 'reopened';
+    const stateOf = t => seen.meta?.[t.key]?.state;
+    const ch = tasks.filter(t => { const o = stateOf(t); return o != null && !freshKeys.has(t.key) && o !== t.state && !isRe(t.state); });
+    // việc rời khỏi danh sách đang mở (đã Closed/Cancelled…) cũng báo trạng thái cuối
+    const gone = (departed || []).filter(t => { const o = stateOf(t); return o != null && o !== t.state && t.resolved; });
+    mk(tr('notify.stateTitle'), [...ch, ...gone], 'statechange', t => `${t.key}: ${t.summary} (${stateOf(t)} → ${t.state})`);
+  }
+  // Việc vừa chuyển sang Testing và mình là QA phụ trách → cần test
+  if (on('notifyTesting') && testing && seen.testing) {
+    const newly = testing.filter(t => !seen.testing.includes(t.key));
+    mk(tr('notify.testingTitle'), newly, 'testing', t => `${t.key}: ${t.summary}${t.assignee ? ' (' + tr('notify.doneBy', t.assignee) + ')' : ''}`, '\n' + tr('notify.testingAdvice'));
+  }
   if (on('notifyDueChange')) {
     const ch = tasks.filter(t => { const m = seen.meta?.[t.key]; return m && !freshKeys.has(t.key) && (m.due ?? null) !== (t.due ?? null); });
     mk(tr('notify.dueChangeTitle'), ch, 'duechange', t => {

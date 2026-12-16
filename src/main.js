@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, shell, nativeImage, screen, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, shell, nativeImage, screen, dialog } = require('electron');
 const log = require('./logger');
 const updater = require('./updater');
 const path = require('path');
@@ -78,14 +78,10 @@ function createWindow() {
   win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } }); // thu xuống khay hệ thống
 }
 
-// ---- cảnh báo: toast Windows + popup có nút ----
+// ---- cảnh báo: chỉ dùng popup của app (có nút Snooze / Xong), không dùng toast Windows để khỏi báo trùng ----
 let alerts = [], alertSeq = 0, alertWin = null, alertReady = false;
 
 function fire(a) {
-  const n = new Notification({ title: a.title, body: a.body, icon: icon(), urgency: 'critical' });
-  n.on('click', showWindow);
-  n.show();
-  if (!cfg.popupAlerts) return;
   a.id = ++alertSeq;
   alerts = alerts.filter(x => x.tag !== a.tag); // cảnh báo cùng loại thì thay bản cũ
   alerts.push(a);
@@ -153,11 +149,17 @@ async function runChecks(c, tasks) {
   const now = new Date();
   if (!me) me = await c.me().catch(() => null);
   let mentions = null;
-  if (cfg.notifyEvents) mentions = await c.queryTasks('mentions: me #Unresolved').catch(() => null);
+  let testing = null, departed = null;
+  if (cfg.notifyEvents) {
+    mentions = await c.queryTasks('mentions: me #Unresolved').catch(() => null);
+    if (cfg.notifyTesting !== false) testing = await c.queryTasks('{QA phụ trách}: me #Testing #Unresolved').then(l => l.filter(t => /^testing$/i.test(t.state))).catch(() => null); // lọc lại theo trạng thái cho chắc
+    const open = new Set(tasks.map(t => t.key)), gone = (seen?.assigned || []).filter(k => !open.has(k)).slice(0, 30);
+    if (gone.length && cfg.notifyState !== false) departed = await c.queryTasks('issue id: ' + gone.join(', ')).catch(() => null);
+  }
   const list = evaluate({ cfg, tasks, memo, now });
   log.info('check', `Kiểm tra: ${tasks.length} task đang mở, ${mentions ? mentions.length : '-'} mention, ${list.length} cảnh báo định kỳ`, { alerts: list.map(a => a.title) });
   if (cfg.notifyEvents) {
-    const r = diffEvents({ tasks, mentions, seen, me: me?.login, cfg });
+    const r = diffEvents({ tasks, mentions, testing, departed, seen, me: me?.login, cfg });
     seen = r.seen;
     saveJson('seen.json', seen);
     log.info('check', `Sự kiện mới: ${r.alerts.length}`, { alerts: r.alerts.map(a => a.title + ' | ' + a.body.split('\n')[0]) });
@@ -253,7 +255,7 @@ ipcMain.handle('settings:save', async (_e, input) => {
   log.setEnabled(cfg.debugLog);
   if (token) store.setToken(cfg, token);
   store.save(cfg);
-  me = null; statesCache = null; dueChecked = false;
+  me = null; statesCache = null; projStatesCache.clear(); dueChecked = false;
   app.setLoginItemSettings({ openAtLogin: !!cfg.autoStart });
   schedule();
   live?.restart();
@@ -277,6 +279,11 @@ ipcMain.handle('tasks:refresh', () => refresh({ silent: true }));
 ipcMain.handle('tasks:query', (_e, q) => client().queryTasks(q));
 ipcMain.handle('tasks:done', async (_e, id) => { await client().complete(id, cfg.doneState); return refresh({ silent: true }); });
 ipcMain.handle('tasks:setDue', async (_e, id, date) => { await client().setDue(id, date); return refresh({ silent: true }); });
+const projStatesCache = new Map(); // dự án -> danh sách trạng thái hợp lệ
+ipcMain.handle('tasks:states', async (_e, id, project) => {
+  if (!projStatesCache.has(project)) projStatesCache.set(project, await client().issueStates(id));
+  return projStatesCache.get(project);
+});
 ipcMain.handle('tasks:setState', async (_e, id, state) => { await client().setState(id, state); return refresh({ silent: true }); });
 ipcMain.handle('tasks:create', async (_e, data) => {
   const before = new Set(cache.tasks.map(t => t.key));

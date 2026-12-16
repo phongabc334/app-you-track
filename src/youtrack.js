@@ -2,7 +2,7 @@
 const ISSUE_FIELDS =
   'id,idReadable,summary,created,updated,resolved,reporter(login,fullName),project(id,shortName,name),' +
   'customFields($type,name,value($type,name,login,fullName,presentation,minutes)),' +
-  'comments(created,author(login)),links(direction,linkType(name),issues(id))';
+  'comments(created,author(login)),links(direction,linkType(name),issues(id,idReadable))';
 
 const log = require('./logger');
 const { tr } = require('./i18n');
@@ -150,12 +150,14 @@ class YouTrack {
       type: label(cf('Loại việc')) || '',
       estMin: est && typeof est === 'object' && est.minutes != null ? est.minutes : null,
       hasChildren: (i.links || []).some(l => l.direction === 'OUTWARD' && /subtask|parent/i.test(l.linkType?.name || '') && l.issues?.length > 0),
+      parentKeys: (i.links || []).filter(l => l.direction === 'INWARD' && /subtask|parent/i.test(l.linkType?.name || '')).flatMap(l => (l.issues || []).map(x => x.idReadable).filter(Boolean)),
       due: typeof due === 'number' ? due : null,
       created: i.created,
       updated: i.updated,
       resolved: i.resolved || null,
       reporter: i.reporter?.fullName || i.reporter?.login || '',
       reporterLogin: i.reporter?.login || '',
+      assignee: [].concat(cf('Assignee') ?? []).filter(Boolean).map(u => u.fullName || u.login).join(', '),
       assignees: [].concat(cf('Assignee') ?? []).filter(Boolean).map(u => ({ login: u.login || '', name: u.fullName || u.login || u.name || '' })),
       severity: label(cf('Mức độ lỗi')) || '',
       env: label(cf('Môi trường lỗi')) || '',
@@ -181,6 +183,13 @@ class YouTrack {
     const map = new Map();
     for (const b of bundles) for (const v of b.values || []) map.set(v.name, map.get(v.name) || !!v.isResolved);
     return [...map].map(([name, resolved]) => ({ name, resolved }));
+  }
+
+  // Các trạng thái hợp lệ của riêng task này (bundle State của dự án chứa task), không phải gộp mọi dự án
+  async issueStates(issueId) {
+    const r = await this.req('/issues/' + encodeURIComponent(issueId), { query: { fields: 'customFields($type,name,projectCustomField(bundle(values(name))))' } });
+    const f = (r.customFields || []).find(x => x.$type === 'StateIssueCustomField');
+    return (f?.projectCustomField?.bundle?.values || []).map(v => v.name);
   }
 
   async states() {
