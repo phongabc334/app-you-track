@@ -5,6 +5,7 @@ document.documentElement.lang = I18n.lang();
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 let data = { tasks: [], error: null }, settings = {};
+let projView = null; // đang xem toàn bộ task của một dự án (từ tab Dự án)
 let filter = 'all', source = 'mine', viewTasks = [], viewError = null, states = [], detailId = null;
 
 // YouTrack đôi khi trả lỗi dạng HTML-escaped (&aacute;…) -> giải mã bằng textarea (không thực thi script)
@@ -37,6 +38,7 @@ const sources = () => [
   { id: 'mine', name: tr('list.sourceMine') },
   { id: 'reported', name: tr('list.sourceReported'), q: 'reporter: me' },
   { id: 'sysover', name: tr('list.sourceOverdue'), q: 'for: me {Tình trạng hạn}: {Quá hạn}' },
+  ...(projView ? [{ id: 'proj', name: '📁 ' + projView.name, q: 'project: {' + projView.shortName + '}' }] : []),
   ...(settings.savedQueries || []).map((s, i) => ({ id: 'q' + i, name: '★ ' + s.name, q: s.query, saved: i })),
 ];
 const curSource = () => sources().find(s => s.id === source) || sources()[0];
@@ -318,8 +320,9 @@ document.addEventListener('click', e => {
 // ---------- Tabs, bộ lọc, tìm kiếm ----------
 $$('header nav button').forEach(b => b.onclick = () => {
   $$('header nav button').forEach(x => x.classList.toggle('active', x === b));
-  for (const s of ['tasks', 'new', 'settings']) $('#tab-' + s).hidden = s !== b.dataset.tab;
+  for (const s of ['tasks', 'new', 'projects', 'settings']) $('#tab-' + s).hidden = s !== b.dataset.tab;
   if (b.dataset.tab === 'new') loadProjects();
+  if (b.dataset.tab === 'projects') loadProjectsTab();
 });
 $$('.filters button').forEach(b => b.onclick = () => {
   filter = b.dataset.f;
@@ -837,3 +840,92 @@ if (sessionStorage.getItem('openSec')) { // vừa nạp lại do đổi ngôn ng
   showSec(sessionStorage.getItem('openSec'));
   sessionStorage.removeItem('openSec');
 }
+
+
+// ---------- Quản lý dự án ----------
+// Tính năng hiển thị theo quyền thật của tài khoản trên từng dự án (đọc từ /permissions/cache)
+let projInfo = null;
+const hasPerm = (p, re) => p.perms.some(k => re.test(k));
+const webBase = () => (settings.baseUrl || '').replace(/\/+$/, '');
+const projInitials = u => (u.fullName || u.login || '?').split(/\s+/).map(w => w[0]).slice(-2).join('').toUpperCase();
+
+async function loadProjectsTab() {
+  const msg = $('#p-msg');
+  msg.textContent = tr('proj.loading');
+  try { projInfo = await api.projectsInfo(); msg.textContent = ''; } catch (e) { msg.textContent = tr('proj.error', clean(e)); return; }
+  $('#p-new').hidden = !projInfo.canCreate;
+  renderProjects();
+}
+
+function renderProjects() {
+  const box = $('#p-list');
+  box.replaceChildren();
+  if (!projInfo) return;
+  const q = $('#p-search').value.trim().toLowerCase(), showArch = $('#p-archived').checked;
+  const list = projInfo.projects.filter(p => (showArch || !p.archived) && (!q || (p.name + ' ' + p.shortName + ' ' + p.description).toLowerCase().includes(q)));
+  if (!list.length) box.append(el('p', 'empty', tr('proj.empty')));
+  for (const p of list) box.append(projectRow(p));
+}
+
+function projectRow(p) {
+  const row = el('div', 'prow'), head = el('div', 'phead');
+  head.append(el('span', 'picon', p.shortName.slice(0, 3)));
+  const info = el('div', 'pinfo');
+  info.append(el('b', '', p.name + (p.archived ? ' · ' + tr('proj.archived') : '')), el('small', '', p.shortName + (p.description ? ' — ' + p.description : '')));
+  const av = el('div', 'pavatars');
+  for (const u of p.members.slice(0, 6)) { const s = el("span", "avatar", projInitials(u)); s.title = (u.fullName || u.login) + (p.leader?.login === u.login ? ' (' + tr('proj.leader') + ')' : ''); av.append(s); }
+  if (p.members.length > 6) av.append(el('span', 'avatar more', '+' + (p.members.length - 6)));
+  const stats = el('div', 'pstats');
+  head.append(info, stats, av);
+  const body = el('div', 'pbody'); body.hidden = true;
+  head.onclick = () => { body.hidden = !body.hidden; if (!body.hidden) fillProject(p, body, stats); };
+  row.append(head, body);
+  return row;
+}
+
+function fillProject(p, body, stats) {
+  if (body.dataset.done) return;
+  body.dataset.done = '1';
+  const web = path => api.openUrl(webBase() + path);
+  const act = (label, fn, cls) => { const b = el('button', cls || '', label); b.onclick = ev => { ev.stopPropagation(); fn(); }; return b; };
+  const canCreate = hasPerm(p, /CREATE_ISSUE$/), canKb = hasPerm(p, /READ_ARTICLE$/);
+  const bar = el('div', 'pactions');
+  bar.append(
+    act(tr('proj.viewTasks'), () => { projView = p; source = 'proj'; $('header nav button[data-tab=tasks]').click(); renderSources(); loadView().then(render); }, 'primary'),
+    ...(canCreate ? [act(tr('proj.createTask'), async () => { $('header nav button[data-tab=new]').click(); await loadProjects(); const sel = $('#n-project'), o = [...sel.options].find(x => x.dataset.short === p.shortName); if (o) { sel.value = o.value; sel.dispatchEvent(new Event('change')); } })] : []),
+    act(tr('proj.overview'), () => web('/projects/' + p.shortName)),
+    act(tr('proj.issuesWeb'), () => web('/issues?q=' + encodeURIComponent('project: {' + p.shortName + '}'))),
+    ...(canKb ? [act(tr('proj.kb'), () => web('/articles/' + p.shortName))] : []),
+  );
+  body.append(bar);
+  const rows = el('div', 'pgrid');
+  const cell = (k, v) => { const c = el('div', 'cell'); c.append(el('small', '', k), el('div', '', v)); return c; };
+  rows.append(cell(tr('proj.leader'), p.leader ? (p.leader.fullName || p.leader.login) : '—'), cell(tr('proj.members', p.members.length), p.members.map(u => u.fullName || u.login).join(', ') || '—'));
+  if (p.boards.length) { const c = el('div', 'cell'); c.append(el('small', '', tr('proj.boards'))); for (const b of p.boards) { const a = el('a', '', b.name); a.href = '#'; a.onclick = ev => { ev.preventDefault(); ev.stopPropagation(); web('/agiles/' + b.id); }; c.append(a, document.createTextNode(' ')); } rows.append(c); }
+  const caps = [[/CREATE_ISSUE$/, () => tr('proj.capCreate')], [/UPDATE_ISSUE$/, () => tr('proj.capUpdate')], [/DELETE_ISSUE$/, () => tr('proj.capDelete')], [/CREATE_COMMENT$/, () => tr('proj.capComment')], [/CREATE_ARTICLE$/, () => tr('proj.capKb')], [/project-(update|admin)/i, () => tr('proj.capAdmin')]];
+  const c = el('div', 'cell'); c.append(el('small', '', tr('proj.myRights')));
+  const ul = el('div', 'caps');
+  for (const [re, k] of caps) ul.append(el('span', 'badge ' + (hasPerm(p, re) ? 'ok' : 'off'), (hasPerm(p, re) ? '✓ ' : '✗ ') + k()));
+  c.append(ul); rows.append(c);
+  body.append(rows);
+  loadProjectStats(p, stats);
+}
+
+async function loadProjectStats(p, stats) {
+  stats.textContent = '…';
+  try {
+    const c = await api.projectCount(p.shortName);
+    stats.replaceChildren(el('span', 'badge', tr('proj.statOpen', c.open ?? '?')), el('span', 'badge' + (c.over ? ' over' : ''), tr('proj.statOver', c.over ?? '?')), el('span', 'badge', tr('proj.statMine', c.mine ?? '?')));
+  } catch { stats.textContent = ''; }
+}
+
+$('#p-search').oninput = renderProjects;
+$('#p-archived').onchange = renderProjects;
+$('#p-new').onclick = () => { $('#p-form').reset(); $('#pn-msg').textContent = ''; $('#pdlg').showModal(); };
+$('#pn-cancel').onclick = () => $('#pdlg').close();
+$('#p-form').onsubmit = async e => {
+  e.preventDefault();
+  const name = $('#pn-name').value.trim(), shortName = $('#pn-short').value.trim().toUpperCase();
+  if (!confirm(tr('proj.confirmCreate', name, shortName))) return;
+  try { await api.createProject({ name, shortName, description: $('#pn-desc').value.trim() }); $('#pdlg').close(); await loadProjectsTab(); $('#p-msg').textContent = tr('proj.created', shortName); } catch (err) { $('#pn-msg').textContent = clean(err); }
+};

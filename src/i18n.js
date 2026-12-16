@@ -7,7 +7,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory({ vi: require('./locales/vi'), en: require('./locales/en') });
   else root.I18n = factory(root.Locales);
 })(typeof self !== 'undefined' ? self : this, function (dicts) {
-  const DEFAULT = 'en'; // khi người dùng chưa chọn ngôn ngữ
+  const DEFAULT = 'vi'; // khi người dùng chưa chọn ngôn ngữ
   let cur = DEFAULT;
   const set = lang => { cur = Object.hasOwn(dicts, lang) ? lang : DEFAULT; };
   const tr = (key, ...args) => {

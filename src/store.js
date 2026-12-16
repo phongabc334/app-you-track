@@ -17,7 +17,7 @@ const DEFAULTS = {
   notifyDue: true,
   autoStart: false,
   v2: false,
-  ui: { theme: 'system', accent: 'blue', font: 'system', fontSize: 14, compact: false, lang: 'en' }, // giao diện; lang: vi | en
+  ui: { theme: 'system', accent: 'blue', font: 'system', fontSize: 14, compact: false, lang: 'vi' }, // giao diện; lang: vi | en
   autoUpdate: true, // tự kiểm tra bản mới
   debugLog: false, // ghi log chi tiết (bước thực hiện, request/response) để dò lỗi
   stateField: 'State',
@@ -50,6 +50,7 @@ const file = () => path.join(app.getPath('userData'), 'config.json');
 function load() {
   try {
     const c = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file(), 'utf8')) };
+    c.ui = { ...DEFAULTS.ui, ...c.ui }; // cấu hình cũ chưa có lang thì lấy mặc định (vi)
     if (c.summaryTime > '17:15') c.summaryTime = '17:00'; // giờ làm việc kết thúc 17h30
     if (!c.v2) { c.v2 = true; c.checkMinutes = Math.min(c.checkMinutes, 5); } // kiểm tra sự kiện (bug mới, việc mới…) mỗi 5 phút
     return c;

@@ -226,3 +226,22 @@ select.state { color:var(--c); background-color:var(--cb); border-color:var(--cl
 .sel-opt[data-tone] { color:var(--c); }
 .sel-opt[data-tone].on { background:var(--cb); }
 .sel-dot { display:inline-block; width:8px; height:8px; margin-right:8px; border-radius:50%; background:var(--c); }
+
+/* Quản lý dự án */
+.prow { border:1px solid var(--bd); border-radius:10px; margin-bottom:8px; background:var(--card); }
+.phead { display:flex; align-items:center; gap:12px; padding:10px 14px; cursor:pointer; }
+.phead:hover { background:var(--soft); border-radius:10px; }
+.picon { width:36px; height:36px; border-radius:6px; background:#222; color:#8fd; display:flex; align-items:center; justify-content:center; font-size:.8em; font-weight:700; flex:none; }
+.pinfo { flex:1; min-width:0; display:flex; flex-direction:column; }
+.pinfo small { color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pstats { display:flex; gap:6px; }
+.pavatars { display:flex; }
+.avatar { width:26px; height:26px; border-radius:50%; background:var(--soft2); display:flex; align-items:center; justify-content:center; font-size:.72em; margin-left:-4px; border:2px solid var(--card); }
+.pbody { padding:6px 14px 14px; border-top:1px solid var(--bd); }
+.pactions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+.pgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:10px; }
+.pgrid .cell small { color:var(--mute); display:block; margin-bottom:2px; }
+.caps { display:flex; flex-wrap:wrap; gap:4px; }
+.badge.ok { background:rgba(40,160,80,.18); }
+.badge.off { opacity:.55; }
+.badge.over { background:rgba(220,60,60,.2); }

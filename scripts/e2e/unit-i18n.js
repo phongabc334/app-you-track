@@ -32,9 +32,9 @@ for (const k of Object.keys(vi)) if (!used.has(k) && !k.startsWith('field.')) er
 errs.forEach(e => console.log('  ✗ ' + e));
 assert(!errs.length, errs.length + ' lỗi');
 
-assert.strictEqual(I.lang(), 'en'); // mặc định khi chưa chọn
+assert.strictEqual(I.lang(), 'vi'); // mặc định khi chưa chọn
 I.set(undefined);
-assert.strictEqual(I.lang(), 'en');
+assert.strictEqual(I.lang(), 'vi');
 I.set('vi');
 assert.strictEqual(I.tr('time.minutesAgo', 1), '1 phút trước');
 assert.strictEqual(I.field('Hạn'), 'Hạn');

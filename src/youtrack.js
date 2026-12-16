@@ -62,6 +62,44 @@ class YouTrack {
     return this.req('/admin/projects', { query: { fields: 'id,name,shortName', $top: 200 } });
   }
 
+  // Thông tin quản lý dự án: mô tả, trưởng dự án, thành viên, bảng Agile và quyền của tài khoản trên từng dự án
+  async projectsInfo() {
+    const [ps, agiles, perms, me] = await Promise.all([
+      this.req('/admin/projects', { query: { fields: 'id,name,shortName,description,archived,leader(id,login,fullName),team(users(id,login,fullName))', $top: 200 } }),
+      this.req('/agiles', { query: { fields: 'id,name,projects(shortName)', $top: 100 } }).catch(() => []),
+      this.req('/permissions/cache', { query: { fields: 'permission(key),global,projects(shortName)', $top: 500 } }).catch(() => []),
+      this.me(),
+    ]);
+    const short = k => String(k).replace(/^.*\./, '');
+    const globalPerms = perms.filter(p => p.global).map(p => short(p.permission.key));
+    return {
+      me, canCreate: globalPerms.some(k => /project-create$/i.test(k)),
+      projects: ps.map(p => ({
+        id: p.id, name: p.name, shortName: p.shortName, description: p.description || '', archived: !!p.archived,
+        leader: p.leader ? { login: p.leader.login, fullName: p.leader.fullName } : null,
+        members: (p.team?.users || []).map(u => ({ login: u.login, fullName: u.fullName })),
+        boards: agiles.filter(a => (a.projects || []).some(x => x.shortName === p.shortName)).map(a => ({ id: a.id, name: a.name })),
+        perms: perms.filter(x => (x.projects || []).some(y => y.shortName === p.shortName)).map(x => short(x.permission.key)),
+      })),
+    };
+  }
+
+  // Đếm issue theo truy vấn (server tính bất đồng bộ: trả -1 cho tới khi xong)
+  async countIssues(query) {
+    for (let i = 0; i < 8; i++) {
+      const r = await this.req('/issuesGetter/count', { method: 'POST', query: { fields: 'count' }, body: { query } });
+      if (r.count >= 0) return r.count;
+      await new Promise(r => setTimeout(r, 600));
+    }
+    return null;
+  }
+
+  // Tạo dự án mới (cần quyền tạo dự án); tài khoản hiện tại làm trưởng dự án
+  async createProject({ name, shortName, description }) {
+    const me = await this.me();
+    return this.req('/admin/projects', { method: 'POST', query: { fields: 'id,name,shortName' }, body: { name, shortName, description: description || '', leader: { id: me.id } } });
+  }
+
   normalize(i) {
     const cf = n => (i.customFields || []).find(f => f.name === n)?.value;
     const label = v => (v && typeof v === 'object' ? v.name || v.fullName || v.login || v.presentation : v);

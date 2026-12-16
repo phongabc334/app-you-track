@@ -13,6 +13,7 @@
     <nav>
       <button data-tab="tasks" class="active" data-i18n="nav.tasks"></button>
       <button data-tab="new" data-i18n="nav.newTask"></button>
+      <button data-tab="projects" data-i18n="nav.projects"></button>
       <button data-tab="settings" data-i18n="nav.settings"></button>
     </nav>
     <span id="kichip"></span>
@@ -64,6 +65,16 @@
         <div id="n-errors" class="hint err" hidden></div>
         <div class="actions"><button class="primary" data-i18n="nav.newTask"></button><span id="n-msg"></span></div>
       </form>
+    </section>
+
+    <section id="tab-projects" hidden>
+      <div class="toolbar">
+        <input id="p-search" data-i18n-placeholder="proj.search">
+        <label class="row"><input id="p-archived" type="checkbox"> <span data-i18n="proj.showArchived"></span></label>
+        <button id="p-new" class="primary" data-i18n="proj.new" hidden></button>
+      </div>
+      <div id="p-msg" class="msg"></div>
+      <div id="p-list"></div>
     </section>
 
     <section id="tab-settings" hidden>
@@ -213,6 +224,17 @@
       <label><span data-i18n="filter.query"></span> <input id="q-query" required placeholder="project: ABC State: {In Progress}"></label>
       <small><span data-i18n="filter.examples"></span> <code>project: ABC for: me</code>, <code>reporter: me</code>, <code>Subscriber: me</code>, <code data-i18n="filter.exampleAssignee"></code>.</small>
       <div class="actions"><button class="primary" data-i18n="common.save"></button><button type="button" id="q-cancel" data-i18n="common.cancel"></button></div>
+    </form>
+  </dialog>
+  <dialog id="pdlg">
+    <form id="p-form" class="plain">
+      <h3 data-i18n="proj.newTitle"></h3>
+      <label><span data-i18n="proj.name"></span> <input id="pn-name" required maxlength="80"></label>
+      <label><span data-i18n="proj.shortName"></span> <input id="pn-short" required maxlength="10" pattern="[A-Za-z][A-Za-z0-9_]*"></label>
+      <label><span data-i18n="proj.description"></span> <input id="pn-desc" maxlength="500"></label>
+      <small data-i18n="proj.newNote"></small>
+      <div id="pn-msg" class="msg"></div>
+      <div class="actions"><button class="primary" data-i18n="proj.create"></button><button type="button" id="pn-cancel" data-i18n="common.cancel"></button></div>
     </form>
   </dialog>
   <script src="../locales/vi.js"></script>

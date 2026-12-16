@@ -311,6 +311,15 @@ ipcMain.handle('comment:delete', (_e, id, cid) => client().deleteComment(id, cid
 ipcMain.handle('comment:react', (_e, id, cid, emoji) => client().addReaction(id, cid, emoji));
 ipcMain.handle('comment:unreact', (_e, id, cid, rid) => client().removeReaction(id, cid, rid));
 ipcMain.handle('projects:list', () => client().projects());
+ipcMain.handle('projects:info', () => client().projectsInfo());
+ipcMain.handle('projects:count', async (_e, key) => {
+  const c = client();
+  const [open, over, mine] = await Promise.all([
+    c.countIssues(`project: {${key}} #Unresolved`), c.countIssues(`project: {${key}} #Unresolved {Tình trạng hạn}: {Quá hạn}`), c.countIssues(`project: {${key}} for: me #Unresolved`),
+  ]);
+  return { open, over, mine };
+});
+ipcMain.handle('projects:create', (_e, data) => client().createProject(data));
 ipcMain.handle('projects:requirements', (_e, id) => client().requirements(id).catch(e => { log.error('requirements', e.message); return null; }));
 ipcMain.handle('projects:template', (_e, id) => client().draftTemplate(id).catch(() => ''));
 ipcMain.handle('projects:fields', (_e, id) => client().projectFields(id));
