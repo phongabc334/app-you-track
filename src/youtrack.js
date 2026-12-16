@@ -5,6 +5,7 @@ const ISSUE_FIELDS =
   'comments(created,author(login)),links(direction,linkType(name),issues(id))';
 
 const log = require('./logger');
+const { tr } = require('./i18n');
 let reqSeq = 0;
 const requirementsCache = new Map(); // projectId -> { at, map }
 const draftFieldsCache = new Map(); // projectId -> { at, list }
@@ -19,7 +20,7 @@ class YouTrack {
   }
 
   async req(path, { method = 'GET', body, query, form } = {}) {
-    if (!this.baseUrl || !this.token) throw new Error('Chưa cấu hình URL hoặc token YouTrack.');
+    if (!this.baseUrl || !this.token) throw new Error(tr('error.noUrlToken'));
     const qs = query ? '?' + new URLSearchParams(query) : '';
     const rid = ++reqSeq, t0 = Date.now();
     log.info('http', `→ [r${rid}] ${method} /api${path}${qs}`, form ? { body: '<multipart/form-data>' } : body ? { body } : undefined);
@@ -120,7 +121,7 @@ class YouTrack {
     if (!target) {
       const done = (await this.stateValues()).filter(v => v.resolved).map(v => v.name);
       target = ['Done', 'Fixed', 'Verified', 'Closed', 'Completed'].find(n => done.includes(n)) || done[0];
-      if (!target) throw new Error('Không tự xác định được trạng thái hoàn thành. Hãy nhập trong Cài đặt.');
+      if (!target) throw new Error(tr('error.noDoneState'));
     }
     return this.setState(issueId, target);
   }
@@ -237,13 +238,13 @@ class YouTrack {
     log.info('createTask', 'Đã tạo ' + issue.idReadable);
     const problems = [];
     if (assignMe) log.info('createTask', 'Bước 2/4: giao cho tôi');
-    if (assignMe) try { await this.command(issue.id, 'for me'); } catch (e) { problems.push(`chưa giao được cho bạn (${e.message})`); }
+    if (assignMe) try { await this.command(issue.id, 'for me'); } catch (e) { problems.push(tr('error.assign', e.message)); }
     log.info('createTask', 'Bước 3/4: gắn việc cha / Bước 4/4: đính kèm file');
-    if (parentKey) try { await this.command(issue.id, 'subtask of ' + parentKey); } catch (e) { problems.push(`chưa gắn được vào việc cha ${parentKey} (${e.message})`); }
-    for (const f of files) try { await this.uploadAttachment(issue.id, f); } catch (e) { problems.push(`chưa tải lên được file "${f.name}" (${e.message})`); }
+    if (parentKey) try { await this.command(issue.id, 'subtask of ' + parentKey); } catch (e) { problems.push(tr('error.parent', parentKey, e.message)); }
+    for (const f of files) try { await this.uploadAttachment(issue.id, f); } catch (e) { problems.push(tr('error.upload', f.name, e.message)); }
     if (problems.length) log.error('createTask', 'Các bước sau khi tạo bị lỗi', { key: issue.idReadable, problems });
     else log.info('createTask', 'Hoàn tất ' + issue.idReadable);
-    if (problems.length) throw new Error(`Đã tạo ${issue.idReadable} nhưng ${problems.join('; ')}`);
+    if (problems.length) throw new Error(tr('error.createdBut', issue.idReadable, problems.join('; ')));
     return issue;
   }
 
@@ -359,7 +360,7 @@ class YouTrack {
   // Nếu REST bị từ chối thì thử lại bằng lệnh (tên field có dấu cách bắt buộc đặt trong {}).
   async setDue(issueId, dateStr) {
     const info = (await this.customFieldInfo(issueId)).find(c => c.name === this.dueField);
-    if (!info) throw new Error(`task không có field "${this.dueField}" — hãy nhập đúng tên field hạn chót trong Cài đặt`);
+    if (!info) throw new Error(tr('error.noDueField', this.dueField));
     let value = null;
     if (typeof dateStr === 'number') { // mốc thời gian cụ thể (ms)
       const d = new Date(dateStr);

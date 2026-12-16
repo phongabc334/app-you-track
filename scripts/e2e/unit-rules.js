@@ -1,6 +1,7 @@
 // Kiểm thử logic quy định (không cần mạng): node scripts/e2e/unit-rules.js
 const assert = require('assert');
 const R = require('../../src/rules');
+require('../../src/i18n').set('vi'); // các câu kiểm tra bên dưới viết bằng tiếng Việt
 const { evaluate } = require('../../src/notifier');
 const at = (y, mo, d, h, mi) => new Date(y, mo - 1, d, h, mi).getTime(); // 2026-12-14 là Thứ Hai
 const MON = d => at(2026, 12, 14 + d, 0, 0);
@@ -13,6 +14,16 @@ assert(!R.inWorkTime(at(2026, 12, 19, 10, 0)) && !R.inWorkTime(at(2026, 12, 20, 
 assert.strictEqual(R.workMinutesBetween(at(2026, 12, 18, 16, 30), at(2026, 12, 21, 9, 15)), 120);
 assert.strictEqual(R.workMinutesBetween(at(2026, 12, 14, 11, 0), at(2026, 12, 14, 14, 0)), 60 + 45); // qua nghỉ trưa
 assert.strictEqual(R.workMinutesBetween(at(2026, 12, 14, 8, 15), at(2026, 12, 14, 17, 30)), 480, "một ngày = 8 giờ");
+// cộng giờ làm việc: trong buổi, qua nghỉ trưa, đúng cuối buổi, trước/sau giờ làm, qua cuối tuần
+assert.strictEqual(R.addWorkMinutes(at(2026, 12, 14, 9, 0), 120), at(2026, 12, 14, 11, 0));
+assert.strictEqual(R.addWorkMinutes(at(2026, 12, 14, 11, 0), 120), at(2026, 12, 14, 14, 15));
+assert.strictEqual(R.addWorkMinutes(at(2026, 12, 14, 11, 0), 60), at(2026, 12, 14, 12, 0));
+assert.strictEqual(R.addWorkMinutes(at(2026, 12, 14, 12, 30), 60), at(2026, 12, 14, 14, 15));
+assert.strictEqual(R.addWorkMinutes(at(2026, 12, 14, 7, 0), 60), at(2026, 12, 14, 9, 15));
+assert.strictEqual(R.addWorkMinutes(at(2026, 12, 14, 16, 30), 120), at(2026, 12, 15, 9, 15));
+assert.strictEqual(R.addWorkMinutes(at(2026, 12, 18, 16, 30), 120), at(2026, 12, 21, 9, 15));
+assert.strictEqual(R.addWorkMinutes(at(2026, 12, 19, 10, 0), 90), at(2026, 12, 21, 9, 45));
+assert.strictEqual(R.addWorkMinutes(at(2026, 12, 14, 9, 0) + 20e3, 60), at(2026, 12, 14, 10, 1)); // lẻ giây thì làm tròn lên
 // nhắc lại quá hạn: sau T6 17:00 -> T2 8:15
 assert.strictEqual(R.nextWorkStart(at(2026, 12, 18, 17, 0)), at(2026, 12, 21, 8, 15));
 // estimation

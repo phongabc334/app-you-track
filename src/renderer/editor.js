@@ -2,6 +2,7 @@
 // YouTrack lưu mô tả/comment dạng Markdown nên Visual <-> Markdown được chuyển đổi qua lại.
 const Ed = (() => {
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const { tr } = I18n;
   const EMOJIS = ['👍', '👎', '😀', '😄', '🎉', '❤️', '👀', '🙏', '😕', '🚀', '✅', '🔥', '💯', '🤔', '😢', '😡'];
 
   // ---------- Markdown -> HTML (mọi thứ đều được escape trước, chỉ cho phép link http/https/mailto) ----------
@@ -108,8 +109,8 @@ const Ed = (() => {
       Promise.resolve(resolver ? resolver(src) : null).then(url => {
         img.classList.remove('loading');
         if (url) img.src = url;
-        else { img.classList.add('broken'); img.title = 'Không tải được ảnh: ' + src; }
-      }).catch(() => { img.classList.remove('loading'); img.classList.add('broken'); img.title = 'Không tải được ảnh: ' + src; });
+        else { img.classList.add('broken'); img.title = tr('editor.imageError', src); }
+      }).catch(() => { img.classList.remove('loading'); img.classList.add('broken'); img.title = tr('editor.imageError', src); });
     }
   }
   const render = md => mdToHtml(md);
@@ -144,21 +145,22 @@ const Ed = (() => {
     if (!inited) { document.execCommand('defaultParagraphSeparator', false, 'p'); inited = true; }
     host.classList.add('ed');
     host.innerHTML = `<div class="ed-bar">
-        <button type="button" data-c="bold" title="Đậm (Ctrl+B)"><b>B</b></button>
-        <button type="button" data-c="italic" title="Nghiêng (Ctrl+I)"><i>I</i></button>
-        <button type="button" data-c="strike" title="Gạch ngang"><s>S</s></button>
-        <button type="button" data-c="quote" title="Trích dẫn">❝</button>
-        <button type="button" data-c="ul" title="Danh sách">• ≡</button>
-        <button type="button" data-c="ol" title="Danh sách đánh số">1. ≡</button>
-        <button type="button" data-c="code" title="Mã (chọn chữ rồi bấm)">&lt;/&gt;</button>
-        <button type="button" data-c="link" title="Chèn liên kết">🔗</button>
-        <button type="button" data-c="emoji" title="Chèn emoji">😀</button>
+        <button type="button" data-c="bold" data-i18n-title="editor.bold"><b>B</b></button>
+        <button type="button" data-c="italic" data-i18n-title="editor.italic"><i>I</i></button>
+        <button type="button" data-c="strike" data-i18n-title="editor.strike"><s>S</s></button>
+        <button type="button" data-c="quote" data-i18n-title="editor.quote">❝</button>
+        <button type="button" data-c="ul" data-i18n-title="editor.list">• ≡</button>
+        <button type="button" data-c="ol" data-i18n-title="editor.orderedList">1. ≡</button>
+        <button type="button" data-c="code" data-i18n-title="editor.code">&lt;/&gt;</button>
+        <button type="button" data-c="link" data-i18n-title="editor.link">🔗</button>
+        <button type="button" data-c="emoji" data-i18n-title="editor.emoji">😀</button>
         <span class="ed-linkrow" hidden><input class="ed-url" placeholder="https://…"><button type="button" class="ed-ok">OK</button></span>
         <span class="ed-sp"></span>
         <span class="ed-mode"><button type="button" data-m="v" class="on">Visual</button><button type="button" data-m="m">Markdown</button></span>
       </div>
       <div class="ed-vis" contenteditable="true"></div>
       <textarea class="ed-md" rows="6" hidden></textarea>`;
+    I18n.apply(host);
     const vis = host.querySelector('.ed-vis'), md = host.querySelector('.ed-md');
     const linkRow = host.querySelector('.ed-linkrow'), url = host.querySelector('.ed-url');
     vis.dataset.ph = placeholder;
@@ -245,11 +247,11 @@ const Ed = (() => {
 
   const relTime = ms => {
     const s = Math.max(0, (Date.now() - ms) / 1000);
-    if (s < 60) return 'vừa xong';
-    if (s < 3600) return Math.floor(s / 60) + ' phút trước';
-    if (s < 86400) return Math.floor(s / 3600) + ' giờ trước';
-    if (s < 7 * 86400) return Math.floor(s / 86400) + ' ngày trước';
-    return new Date(ms).toLocaleDateString('vi-VN');
+    if (s < 60) return tr('time.justNow');
+    if (s < 3600) return tr('time.minutesAgo', Math.floor(s / 60));
+    if (s < 86400) return tr('time.hoursAgo', Math.floor(s / 3600));
+    if (s < 7 * 86400) return tr('time.daysAgo', Math.floor(s / 86400));
+    return new Date(ms).toLocaleDateString(I18n.locale());
   };
 
   return { createEditor, mdToHtml, htmlToMd, render, renderInto, hydrate, setImageResolver, pickEmoji, relTime, esc };

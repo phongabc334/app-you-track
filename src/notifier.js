@@ -2,11 +2,17 @@
 // Thuần JS, không phụ thuộc Electron để dễ kiểm thử. `memo`: Map key -> thời điểm (ms) sớm nhất được nhắc lại key đó.
 const { deadlineOf } = require('./youtrack');
 const R = require('./rules');
+const I18n = require('./i18n');
+const { tr, locale } = I18n;
 
 const item = t => ({ id: t.id, key: t.key, summary: t.summary, url: t.url });
-const more = (lines, n, max = 5) => (n > max ? [...lines.slice(0, max), `… và ${n - max} task khác`] : lines);
-const hhmm = ms => new Date(ms).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+const more = (lines, n, max = 5) => (n > max ? [...lines.slice(0, max), tr('notify.more', n - max)] : lines);
+const hhmm = ms => new Date(ms).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 const NEVER = 1e15;
+const fmtWork = min => {
+  const h = Math.floor(min / 60), m = Math.round(min % 60);
+  return h ? tr('time.hours', h) + (m ? ' ' + tr('time.minutes', m) : '') : tr('time.minutes', m);
+};
 
 function evaluate({ cfg, tasks, memo, now = new Date() }) {
   const out = [];
@@ -30,19 +36,18 @@ function evaluate({ cfg, tasks, memo, now = new Date() }) {
         if (ready('no-task-pre')) {
           arm('no-task-pre', 10 * 60e3);
           push({
-            title: `${Math.max(1, Math.round((upcoming - t) / 60e3))} phút nữa hệ thống kiểm tra — bạn chưa có việc`,
-            body: `Lúc ${hhmm(upcoming)} nếu không có việc nào chưa đóng giao cho bạn (Task, Feature, User Story, Bug; không tính On Hold) ` +
-              'bạn sẽ bị ghi nhận "Không có việc". Hãy tạo việc mới hoặc báo Trưởng nhóm ngay.',
+            title: tr('notify.preCheckTitle', Math.max(1, Math.round((upcoming - t) / 60e3))),
+            body: tr('notify.preCheckBody', hhmm(upcoming)),
             tag: 'no-task', keys: ['no-task-pre'],
           });
         }
       } else if (ready('no-task')) {
         arm('no-task');
         push({
-          title: 'Bạn chưa có việc nào đang làm',
-          body: 'Không có việc nào hợp lệ (chưa đóng, không On Hold) giao cho bạn.' +
-            (lastCheck ? ` Lần kiểm tra lúc ${hhmm(lastCheck)} bạn có thể đã bị ghi nhận "Không có việc".` : '') +
-            ' Hãy tạo việc mới hoặc báo Trưởng nhóm để tránh bị ghi nhận ở lần sau.',
+          title: tr('notify.noTaskTitle'),
+          body: [tr('notify.noTaskBody'),
+            lastCheck && tr('notify.noTaskRecorded', hhmm(lastCheck)),
+            tr('notify.noTaskAdvice')].filter(Boolean).join(' '),
           tag: 'no-task', keys: ['no-task'],
         });
       }
@@ -50,8 +55,8 @@ function evaluate({ cfg, tasks, memo, now = new Date() }) {
       // Sắp hết việc thì chủ động: nhận việc tiếp theo hoặc báo Trưởng nhóm trước khi đóng việc cuối cùng
       arm('last-task-' + day, NEVER);
       push({
-        title: 'Bạn chỉ còn 1 việc đang làm',
-        body: `Còn ${work[0].key}: ${work[0].summary}. Trước khi đóng việc cuối cùng, hãy nhận việc tiếp theo trong sprint hoặc báo Trưởng nhóm kéo thêm việc từ backlog.`,
+        title: tr('notify.lastTaskTitle'),
+        body: tr('notify.lastTaskBody', work[0].key, work[0].summary),
         tag: 'last-task', snoozable: false, items: [item(work[0])],
       });
     }
@@ -68,22 +73,22 @@ function evaluate({ cfg, tasks, memo, now = new Date() }) {
         const k = `due-${task.key}-over-${task.due}`;
         if (!ready(k)) continue;
         memo.set(k, R.nextWorkStart(t));
-        hits.push({ task, over: true, text: `quá hạn ${R.fmtWork(R.workMinutesBetween(dl, t)) || ''}`.trim(), left: dl - t, k });
+        hits.push({ task, over: true, text: tr('notify.overdueBy', fmtWork(R.workMinutesBetween(dl, t))), left: dl - t, k });
       } else {
         const left = R.workMinutesBetween(t, dl);
         const k = `due-${task.key}-soon-${task.due}`;
         if (left >= cfg.warnWorkHours * 60 || !ready(k)) continue;
         memo.set(k, NEVER);
-        hits.push({ task, over: false, text: `còn ${R.fmtWork(left)} làm việc`, left: dl - t, k });
+        hits.push({ task, over: false, text: tr('notify.timeLeft', fmtWork(left)), left: dl - t, k });
       }
     }
     if (hits.length) {
       hits.sort((a, b) => a.left - b.left);
       const over = hits.filter(h => h.over).length;
       push({
-        title: over ? `${over} việc đã quá hạn${hits.length > over ? `, ${hits.length - over} sắp đến hạn` : ''}` : `${hits.length} việc sắp đến hạn`,
+        title: over ? tr('notify.overdueTitle', over) + (hits.length > over ? tr('notify.overdueTitleSoon', hits.length - over) : '') : tr('notify.dueSoonTitle', hits.length),
         body: more(hits.map(h => `${h.task.key}: ${h.task.summary} (${h.text})`), hits.length).join('\n') +
-          '\nLàm xong là đóng ngay trên hệ thống — giờ đóng là giờ hoàn thành dùng để chấm đúng hạn.',
+          '\n' + tr('notify.dueAdvice'),
         tag: 'due', keys: hits.map(h => h.k), items: hits.slice(0, 5).map(h => item(h.task)),
       });
     }
@@ -94,8 +99,8 @@ function evaluate({ cfg, tasks, memo, now = new Date() }) {
   if (cfg.notifyIncomplete !== false && incomplete.length && ready('incomplete-' + day)) {
     arm('incomplete-' + day, NEVER);
     push({
-      title: `${incomplete.length} việc thiếu trường bắt buộc nên không được tính KI`,
-      body: more(incomplete.map(m => `${m.x.key}: thiếu ${m.miss.join(', ')}`), incomplete.length).join('\n'),
+      title: tr('notify.incompleteTitle', incomplete.length),
+      body: more(incomplete.map(m => m.x.key + ': ' + tr('notify.missing', m.miss.map(n => I18n.field(n)).join(', '))), incomplete.length).join('\n'),
       tag: 'incomplete', snoozable: false, items: incomplete.slice(0, 5).map(m => item(m.x)),
     });
   }
@@ -113,8 +118,8 @@ function evaluate({ cfg, tasks, memo, now = new Date() }) {
     }
     if (hits.length) {
       push({
-        title: `${hits.length} việc đang làm nhưng chưa cập nhật`,
-        body: more(hits.map(h => `${h.task.key}: ${h.task.summary} (${Math.floor(h.idle / 864e5)} ngày chưa cập nhật)`), hits.length).join('\n'),
+        title: tr('notify.staleTitle', hits.length),
+        body: more(hits.map(h => `${h.task.key}: ${h.task.summary} (${tr('notify.staleDays', Math.floor(h.idle / 864e5))})`), hits.length).join('\n'),
         tag: 'stale', keys: hits.map(h => h.k), items: hits.slice(0, 5).map(h => item(h.task)),
       });
     }
@@ -129,8 +134,8 @@ function evaluate({ cfg, tasks, memo, now = new Date() }) {
     if (ready(mk)) {
       arm(mk, NEVER);
       push({
-        title: `Hôm nay bạn có ${work.length} việc đang làm`,
-        body: `Quá hạn: ${overdue.length} · Đến hạn hôm nay: ${today.length}` +
+        title: tr('notify.morningTitle', work.length),
+        body: tr('notify.morningBody', overdue.length, today.length) +
           (hot.length ? '\n' + more(hot.map(x => `${x.key}: ${x.summary}`), hot.length).join('\n') : ''),
         tag: 'morning', snoozable: false, items: hot.slice(0, 5).map(item),
       });
@@ -139,9 +144,8 @@ function evaluate({ cfg, tasks, memo, now = new Date() }) {
       arm(ek, NEVER);
       const stale = tasks.filter(x => x.updated < R.dayStart(t));
       push({
-        title: 'Tổng kết cuối ngày',
-        body: `Còn ${tasks.length} việc chưa đóng · ${hot.length} quá hạn/đến hạn hôm nay · ${stale.length} chưa cập nhật hôm nay. ` +
-          'Việc đã xong hãy đóng ngay; trễ vì lý do khách quan thì báo PM/Trưởng nhóm.' +
+        title: tr('notify.eveningTitle'),
+        body: tr('notify.eveningBody', tasks.length, hot.length, stale.length) +
           (hot.length ? '\n' + more(hot.map(x => `${x.key}: ${x.summary}`), hot.length).join('\n') : ''),
         tag: 'evening', snoozable: false, items: hot.slice(0, 5).map(item),
       });
@@ -151,7 +155,7 @@ function evaluate({ cfg, tasks, memo, now = new Date() }) {
   return out;
 }
 
-const dt = ms => new Date(ms).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+const dt = ms => new Date(ms).toLocaleString(locale(), { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
 const estText = m => (m == null ? '' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''));
 const metaOf = t => ({ state: t.state, due: t.due ?? null, reopen: t.reopen || 0 });
 
@@ -178,7 +182,7 @@ function diffEvents({ tasks, mentions, seen, me, cfg = {} }) {
     title, tag, snoozable: false, keys: [], items: list.slice(0, 5).map(item),
     body: more(list.map(fmt), list.length).join('\n') + extra,
   });
-  const by = t => (t.reporter ? ' · bởi ' + t.reporter : '');
+  const by = t => (t.reporter ? ' · ' + tr('notify.by', t.reporter) : '');
 
   const fresh = tasks.filter(t => !seen.assigned.includes(t.key));
   const reopenedNew = fresh.filter(t => String(t.state).toLowerCase() === 'reopened');
@@ -187,13 +191,13 @@ function diffEvents({ tasks, mentions, seen, me, cfg = {} }) {
 
   if (on('notifyBug')) {
     const serious = bugs.some(t => /nghiêm trọng|cao|critical|high/i.test(t.severity));
-    mk(`${serious ? '🔴 ' : '🐞 '}${bugs.length === 1 ? 'Có bug mới được giao cho bạn' : 'Có ' + bugs.length + ' bug mới được giao cho bạn'}`, bugs, 'bug',
-      t => `${t.key}: ${t.summary} (${[t.severity && 'Mức độ: ' + t.severity, t.env && 'Môi trường: ' + t.env].filter(Boolean).join(' · ') || 'chưa có mức độ'}${by(t)})`,
-      '\nSửa xong thì chuyển Testing để QA kiểm tra.');
+    mk(`${serious ? '🔴 ' : '🐞 '}${bugs.length === 1 ? tr('notify.bugOne') : tr('notify.bugMany', bugs.length)}`, bugs, 'bug',
+      t => `${t.key}: ${t.summary} (${[t.severity && tr('notify.severity', t.severity), t.env && tr('notify.env', t.env)].filter(Boolean).join(' · ') || tr('notify.noSeverity')}${by(t)})`,
+      '\n' + tr('notify.bugAdvice'));
   }
   if (on('notifyNewTask')) {
-    mk(others.length === 1 ? 'Bạn vừa được giao việc mới' : `Bạn vừa được giao ${others.length} việc mới`, others, 'assigned',
-      t => `${t.key}: ${t.summary} (${[t.type, t.due != null ? 'hạn ' + dt(deadlineOf(t.due)) : 'chưa có hạn', t.estMin != null && 'Est ' + estText(t.estMin)].filter(Boolean).join(' · ')}${by(t)})`);
+    mk(others.length === 1 ? tr('notify.newOne') : tr('notify.newMany', others.length), others, 'assigned',
+      t => `${t.key}: ${t.summary} (${[t.type, t.due != null ? tr('common.dueAt', dt(deadlineOf(t.due))) : tr('notify.noDue'), t.estMin != null && 'Est ' + estText(t.estMin)].filter(Boolean).join(' · ')}${by(t)})`);
   }
 
   // Việc bị mở lại: đã nằm trong danh sách và đổi sang Reopened / tăng số lần mở lại; hoặc đã đóng rồi quay lại với state Reopened
@@ -202,26 +206,26 @@ function diffEvents({ tasks, mentions, seen, me, cfg = {} }) {
       const m = seen.meta?.[t.key];
       return m && ((String(t.state).toLowerCase() === 'reopened' && String(m.state).toLowerCase() !== 'reopened') || (t.reopen || 0) > (m.reopen || 0));
     })];
-    mk('Việc của bạn bị mở lại (Reopened)', [...new Set(re)], 'reopened', t => `${t.key}: ${t.summary} (đã mở lại ${t.reopen || 1} lần${by(t)})`,
-      '\nMở lại do lỗi của người làm bị trừ điểm KI — xem comment để biết cần sửa gì.');
+    mk(tr('notify.reopenTitle'), [...new Set(re)], 'reopened', t => `${t.key}: ${t.summary} (${tr('notify.reopenCount', t.reopen || 1)}${by(t)})`,
+      '\n' + tr('notify.reopenAdvice'));
   }
 
   const freshKeys = new Set(fresh.map(t => t.key));
   if (on('notifyDueChange')) {
     const ch = tasks.filter(t => { const m = seen.meta?.[t.key]; return m && !freshKeys.has(t.key) && (m.due ?? null) !== (t.due ?? null); });
-    mk('Hạn của việc bị thay đổi', ch, 'duechange', t => {
+    mk(tr('notify.dueChangeTitle'), ch, 'duechange', t => {
       const o = seen.meta[t.key].due;
-      return `${t.key}: ${t.summary} (${o != null ? dt(deadlineOf(o)) : 'chưa có hạn'} → ${t.due != null ? dt(deadlineOf(t.due)) : 'xóa hạn'})`;
+      return `${t.key}: ${t.summary} (${o != null ? dt(deadlineOf(o)) : tr('notify.noDue')} → ${t.due != null ? dt(deadlineOf(t.due)) : tr('notify.dueRemoved')})`;
     });
   }
 
   if (on('notifyComment')) {
     const commented = tasks.filter(t => !freshKeys.has(t.key) && t.lastComment && t.lastComment.login !== me &&
       t.lastComment.at > (seen.comments[t.key] ?? 0));
-    mk('Có comment mới trong việc của bạn', commented, 'comment', t => `${t.key}: ${t.summary} (bởi ${t.lastComment.login})`);
+    mk(tr('notify.commentTitle'), commented, 'comment', t => `${t.key}: ${t.summary} (${tr('notify.by', t.lastComment.login)})`);
     if (mentions) {
       const ment = mentions.filter(t => !seen.mentions.includes(t.key) && !freshKeys.has(t.key));
-      mk('Bạn được nhắc đến trong việc', ment, 'mention', t => `${t.key}: ${t.summary}`);
+      mk(tr('notify.mentionTitle'), ment, 'mention', t => `${t.key}: ${t.summary}`);
     }
   }
   return { alerts, seen: next };

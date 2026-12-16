@@ -37,6 +37,22 @@
     return total;
   }
 
+  // Cộng số phút LÀM VIỆC vào một mốc (bỏ cuối tuần, nghỉ trưa, ngoài giờ); làm tròn lên phút
+  function addWorkMinutes(fromMs, min) {
+    const from = Math.ceil(fromMs / 60e3) * 60e3;
+    let left = min * 60e3;
+    for (let day = dayStart(from), i = 0; i < 366; day = dayStart(day + 36e5 * 30), i++) {
+      if (!isWorkDay(new Date(day))) continue;
+      for (const [a, b] of SESSIONS) {
+        const s = Math.max(from, day + a * 60e3), e = day + b * 60e3;
+        if (e <= s) continue;
+        if (left <= e - s) return Math.ceil((s + left) / 60e3) * 60e3;
+        left -= e - s;
+      }
+    }
+    return null;
+  }
+
   // 8h15 của ngày làm việc kế tiếp (dùng để nhắc lại việc quá hạn)
   function nextWorkStart(ms) {
     for (let day = dayStart(ms), i = 0; i < 10; day = dayStart(day + 36e5 * 30), i++) {
@@ -56,11 +72,6 @@
     for (const m of s.matchAll(re)) total += parseFloat(m[1].replace(',', '.')) * unit[m[2]];
     return total;
   }
-
-  const fmtWork = min => {
-    const h = Math.floor(min / 60), m = Math.round(min % 60);
-    return h ? `${h} giờ${m ? ' ' + m + ' phút' : ''}` : `${m} phút`;
-  };
 
   // Đang nghỉ phép (đã báo Trưởng nhóm)? cfg.leave = [{from:'YYYY-MM-DD', to:'YYYY-MM-DD'}]
   const onLeave = (cfg, ms = Date.now()) => (cfg.leave || []).some(r => r.from <= ymd(ms) && ymd(ms) <= (r.to || r.from));
@@ -96,6 +107,6 @@
 
   return {
     SESSIONS, MAX_ESTIMATE_MIN, DEFAULT_DUE_TIME, PARENT_LINK, csv, isWorkDay, dayStart, atTime, ymd, inWorkTime,
-    workMinutesBetween, nextWorkStart, parseEstimateMin, fmtWork, onLeave, countsAsWork, missingKI, nextCheck,
+    workMinutesBetween, addWorkMinutes, nextWorkStart, parseEstimateMin, onLeave, countsAsWork, missingKI, nextCheck,
   };
 });

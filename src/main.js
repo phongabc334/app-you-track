@@ -25,6 +25,8 @@ const store = require('./store');
 const { YouTrack, deadlineOf } = require('./youtrack');
 const { evaluate, diffEvents } = require('./notifier');
 const R = require('./rules');
+const I18n = require('./i18n');
+const { tr } = I18n;
 
 app.setAppUserModelId('com.company.youtrack-desktop');
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -188,7 +190,7 @@ function syncSeen(tasks) {
 
 async function refresh({ silent = false } = {}) {
   if (!configured()) {
-    cache = { tasks: [], error: 'Chưa cấu hình kết nối YouTrack.', at: Date.now() };
+    cache = { tasks: [], error: tr('error.notConfigured'), at: Date.now() };
     push();
     return cache;
   }
@@ -205,10 +207,32 @@ async function refresh({ silent = false } = {}) {
     log.error('refresh', 'Làm mới lỗi: ' + e.message);
     cache = { ...cache, error: e.message, at: Date.now() }; // giữ dữ liệu cũ, không báo "chưa có task" khi lỗi mạng
   }
-  const over = cache.tasks.filter(t => t.due != null && deadlineOf(t.due) < Date.now()).length;
-  tray?.setToolTip(`YouTrack: ${cache.tasks.length} task đang mở${over ? `, ${over} quá hạn` : ''}`);
+  paintTip();
   push();
   return cache;
+}
+
+function paintTip() {
+  const over = cache.tasks.filter(t => t.due != null && deadlineOf(t.due) < Date.now()).length;
+  tray?.setToolTip(tr('tray.tooltip', cache.tasks.length) + (over ? tr('tray.tooltipOverdue', over) : ''));
+}
+
+function setLang(lang) {
+  const was = I18n.lang();
+  I18n.set(lang);
+  if (I18n.lang() === was) return;
+  paintTrayMenu();
+  paintTip();
+  if (cache.error) refresh({ silent: true }); // câu báo lỗi đang giữ là của ngôn ngữ cũ
+}
+
+function paintTrayMenu() {
+  tray?.setContextMenu(Menu.buildFromTemplate([
+    { label: tr('tray.open'), click: showWindow },
+    { label: tr('tray.check'), click: () => refresh() },
+    { type: 'separator' },
+    { label: tr('tray.quit'), click: () => { quitting = true; app.quit(); } },
+  ]));
 }
 
 function schedule() {
@@ -239,12 +263,12 @@ ipcMain.handle('settings:save', async (_e, input) => {
 ipcMain.handle('settings:test', async (_e, input) => {
   const c = new YouTrack({ baseUrl: input.baseUrl, token: input.token || store.getToken(cfg), dueField: input.dueField });
   const u = await c.me();
-  let msg = `Kết nối thành công: ${u.fullName} (${u.login}).`;
+  let msg = tr('settings.testOk', u.fullName, u.login);
   try {
     const fields = await c.dateFields();
-    msg += fields.includes(input.dueField)
-      ? ` Field hạn chót "${input.dueField}" hợp lệ.`
-      : ` ⚠ Không có field ngày tên "${input.dueField}". Các field ngày/giờ hiện có: ${fields.join(', ') || '(không đọc được)'} — hãy nhập đúng tên vào ô "Tên field hạn chót".`;
+    msg += ' ' + (fields.includes(input.dueField)
+      ? tr('settings.testDueOk', input.dueField)
+      : tr('settings.testDueMissing', input.dueField, fields.join(', ') || tr('settings.testNoFields')));
   } catch {}
   return msg;
 });
@@ -263,14 +287,15 @@ ipcMain.handle('tasks:create', async (_e, data) => {
   }
   return cache;
 });
-ipcMain.handle('ui:save', (_e, ui) => { cfg.ui = { ...cfg.ui, ...ui }; store.save(cfg); if (alertWin && !alertWin.isDestroyed() && alertReady) sendAlerts(); return cfg.ui; });
+ipcMain.on('ui:lang', e => { e.returnValue = I18n.lang(); });
+ipcMain.handle('ui:save', (_e, ui) => { cfg.ui = { ...cfg.ui, ...ui }; store.save(cfg); setLang(cfg.ui.lang); if (alertWin && !alertWin.isDestroyed() && alertReady) sendAlerts(); return cfg.ui; });
 ipcMain.handle('update:state', () => ({ ...updater.getState(), auto: updater.isAuto() }));
 ipcMain.handle('update:check', () => updater.check());
 ipcMain.handle('update:install', () => updater.install());
 ipcMain.handle('update:download', () => updater.openDownload());
 ipcMain.handle('log:info', () => ({ enabled: log.isEnabled(), dir: log.dir(), files: log.files().length, bytes: log.size() }));
 ipcMain.handle('log:export', async () => {
-  const r = await dialog.showSaveDialog(win, { title: 'Lưu file log', defaultPath: `youtrack-desktop-log-${new Date().toLocaleDateString('sv-SE')}.txt`, filters: [{ name: 'Log', extensions: ['txt', 'log'] }] });
+  const r = await dialog.showSaveDialog(win, { title: tr('log.saveDialog'), defaultPath: `youtrack-desktop-log-${new Date().toLocaleDateString('sv-SE')}.txt`, filters: [{ name: 'Log', extensions: ['txt', 'log'] }] });
   if (r.canceled || !r.filePath) return null;
   log.exportTo(r.filePath);
   return r.filePath;
@@ -303,6 +328,7 @@ app.on('window-all-closed', () => {});
 
 app.whenReady().then(async () => {
   cfg = store.load();
+  I18n.set(cfg.ui?.lang);
   log.init(app.getPath('userData'), cfg.debugLog);
   process.on('uncaughtException', e => log.error('main', 'uncaughtException: ' + (e.stack || e.message)));
   process.on('unhandledRejection', e => log.error('main', 'unhandledRejection: ' + (e?.stack || e)));
@@ -314,12 +340,7 @@ app.whenReady().then(async () => {
     getCfg: () => cfg,
   });
   tray = new Tray(icon().resize({ width: 16, height: 16 }));
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Mở YouTrack Desktop', click: showWindow },
-    { label: 'Kiểm tra ngay', click: () => refresh() },
-    { type: 'separator' },
-    { label: 'Thoát', click: () => { quitting = true; app.quit(); } },
-  ]));
+  paintTrayMenu();
   tray.on('click', showWindow);
   schedule();
   live = new Live({ getClient: client, getIds: () => cache.tasks.map(t => t.id), onChange: () => configured() && refresh() });

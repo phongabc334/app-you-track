@@ -26,9 +26,9 @@ module.exports = async ({ ev, shot, sleep }) => {
   await ev(setf('Estimation', '1h')); await ev(setf('Hạn', '2026-12-16T10:00'));
   await submit('CA4 (Bug thiếu Mức độ lỗi/Môi trường/QA)');
   // Ca 5: việc con có hạn sau hạn việc cha (cha thật: BET-13 đã đóng, hạn trống -> không chặn). Chỉ kiểm tra mã không tồn tại.
-  await ev(setf('Loại việc', 'Task')); await ev(`${q('#n-parent')}.value='AI-99999'`);
+  await ev(setf('Loại việc', 'Task')); await ev(`(()=>{const c=${q('#n-ischild')}; c.checked=true; c.dispatchEvent(new Event('change'));})()`); await ev(`${q('#n-parent')}.value='AI-99999'`);
   await submit('CA5 (việc cha không tồn tại)');
-  await ev(`${q('#n-parent')}.value=''`);
+  await ev(`(()=>{const c=${q('#n-ischild')}; c.checked=false; c.dispatchEvent(new Event('change'));})()`);
   // Ca 6: dự án GAME phải có đúng 1 Game + 1 Thị trường
   await ev(`(()=>{const s=${q('#n-project')}; s.value=[...s.options].find(o=>o.dataset.short==='GAME').value; s.dispatchEvent(new Event('change'));})()`); await sleep(4000);
   console.log('GAME → hint:', await ev(`${q('#n-hint')}.textContent.slice(0,80)`));

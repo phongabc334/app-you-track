@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const call = ch => (...a) => ipcRenderer.invoke(ch, ...a);
 
 contextBridge.exposeInMainWorld('api', {
+  lang: ipcRenderer.sendSync('ui:lang'), // cần có ngay khi giao diện bắt đầu chạy
   getSettings: call('settings:get'),
   saveSettings: call('settings:save'),
   testConnection: call('settings:test'),

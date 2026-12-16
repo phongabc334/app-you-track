@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
@@ -11,15 +11,15 @@
   <header>
     <h1>YouTrack Desktop</h1>
     <nav>
-      <button data-tab="tasks" class="active">Task</button>
-      <button data-tab="new">Tạo task</button>
-      <button data-tab="settings">Cài đặt</button>
+      <button data-tab="tasks" class="active" data-i18n="nav.tasks"></button>
+      <button data-tab="new" data-i18n="nav.newTask"></button>
+      <button data-tab="settings" data-i18n="nav.settings"></button>
     </nav>
     <span id="kichip"></span>
     <span id="status"></span>
-    <button id="refresh" title="Làm mới">⟳</button>
+    <button id="refresh" data-i18n-title="nav.refresh">⟳</button>
   </header>
-  <div id="update-bar" hidden><span id="update-text"></span><button id="update-btn" class="primary"></button><button id="update-later" title="Ẩn">✕</button></div>
+  <div id="update-bar" hidden><span id="update-text"></span><button id="update-btn" class="primary"></button><button id="update-later" data-i18n-title="common.hide">✕</button></div>
 
   <div id="banner" hidden></div>
 
@@ -27,149 +27,156 @@
     <section id="tab-tasks">
       <div class="toolbar">
         <select id="source"></select>
-        <button id="q-add" title="Lưu bộ lọc mới">＋ Bộ lọc</button>
-        <button id="q-del" title="Xóa bộ lọc đang chọn" hidden>🗑</button>
+        <button id="q-add" data-i18n-title="list.filterAddTitle" data-i18n="list.filterAdd"></button>
+        <button id="q-del" data-i18n-title="list.filterDelete" hidden>🗑</button>
         <select id="projfilter"></select>
-        <label class="row" id="showdone-wrap"><input id="showdone" type="checkbox"> Cả task đã xong</label>
-        <input id="search" placeholder="Tìm theo mã hoặc tiêu đề…">
+        <label class="row" id="showdone-wrap"><input id="showdone" type="checkbox"> <span data-i18n="list.showDone"></span></label>
+        <input id="search" data-i18n-placeholder="list.search">
       </div>
       <div class="filters">
-        <button data-f="all" class="active">Tất cả <b id="c-all">0</b></button>
-        <button data-f="over">Quá hạn <b id="c-over">0</b></button>
-        <button data-f="soon">Sắp đến hạn <b id="c-soon">0</b></button>
-        <button data-f="nodue">Chưa có hạn <b id="c-nodue">0</b></button>
+        <button data-f="all" class="active"><span data-i18n="list.all"></span> <b id="c-all">0</b></button>
+        <button data-f="over"><span data-i18n="list.overdue"></span> <b id="c-over">0</b></button>
+        <button data-f="soon"><span data-i18n="list.dueSoon"></span> <b id="c-soon">0</b></button>
+        <button data-f="nodue"><span data-i18n="list.noDue"></span> <b id="c-nodue">0</b></button>
       </div>
       <ul id="list"></ul>
-      <p id="empty" hidden>Không có task nào ở mục này. Với “Task của tôi”, app chỉ hiện task CHƯA hoàn thành — tick “Cả task đã xong” để xem cả task đã đóng.</p>
+      <p id="empty" hidden data-i18n="list.empty"></p>
     </section>
 
     <section id="tab-new" hidden>
       <form id="new-form">
-        <label>Dự án <select id="n-project" required></select></label>
-        <label>Tiêu đề <input id="n-summary" required maxlength="250"></label>
-        <div class="blk"><span class="lbl">Mô tả</span><div id="n-desc-box"></div></div>
+        <label><span data-i18n="create.project"></span> <select id="n-project" required></select></label>
+        <label><span data-i18n="create.title"></span> <input id="n-summary" required maxlength="250"></label>
+        <div class="blk"><span class="lbl" data-i18n="create.description"></span><div id="n-desc-box"></div></div>
         <div id="n-attach-box" class="attach">
-          <button type="button" id="n-attach">📎 Đính kèm file</button>
+          <button type="button" id="n-attach" data-i18n="create.attach"></button>
           <input id="n-files" type="file" multiple hidden>
-          <small>hoặc kéo thả / dán ảnh vào ô mô tả</small>
+          <small data-i18n="create.attachHint"></small>
           <ul id="n-filelist" class="plainlist"></ul>
-        </div>
-        <div class="fgrid">
-          <label class="row"><input id="n-isparent" type="checkbox"> Đây là việc cha (mục tiêu lớn, có hạn tổng, sẽ chia việc con)</label>
-          <label>Là việc con của (chọn việc cha, tùy chọn) <select id="n-parent"></select></label>
         </div>
         <div id="n-hint" class="hint" hidden></div>
         <div id="n-fields" class="fgrid"></div>
+        <div class="relbox">
+          <label class="row"><input id="n-ischild" type="checkbox"> <span data-i18n="create.isSubtask"></span></label>
+          <small id="n-rel-help"></small>
+          <label id="n-parent-wrap" hidden><span data-i18n="create.parentLabel"></span> <select id="n-parent"></select></label>
+        </div>
         <div id="n-errors" class="hint err" hidden></div>
-        <div class="actions"><button class="primary">Tạo task</button><span id="n-msg"></span></div>
+        <div class="actions"><button class="primary" data-i18n="nav.newTask"></button><span id="n-msg"></span></div>
       </form>
     </section>
 
     <section id="tab-settings" hidden>
       <nav class="setnav">
-        <button type="button" data-sec="general" class="active">⚙️ Chung</button>
-        <button type="button" data-sec="notify">🔔 Thông báo</button>
-        <button type="button" data-sec="ui">🎨 Giao diện</button>
-        <button type="button" data-sec="update">⬆️ Cập nhật</button>
-        <button type="button" data-sec="log">🧾 Nhật ký</button>
+        <button type="button" data-sec="general" class="active" data-i18n="settings.tabGeneral"></button>
+        <button type="button" data-sec="notify" data-i18n="settings.tabNotify"></button>
+        <button type="button" data-sec="ui" data-i18n="settings.tabUi"></button>
+        <button type="button" data-sec="update" data-i18n="settings.tabUpdate"></button>
+        <button type="button" data-sec="log" data-i18n="settings.tabLog"></button>
       </nav>
       <form id="set-form">
         <div class="sset" data-sec="general" >
-        <h3>Kết nối</h3>
-        <label>URL YouTrack <input id="s-url" placeholder="https://congty.youtrack.cloud" required></label>
-        <label>Permanent token <input id="s-token" type="password" autocomplete="off"></label>
-        <small>Tạo token: YouTrack → Hồ sơ cá nhân → Account Security → New token (scope: YouTrack).</small>
+        <h3 data-i18n="settings.connection"></h3>
+        <label><span data-i18n="settings.url"></span> <input id="s-url" placeholder="https://congty.youtrack.cloud" required></label>
+        <label><span data-i18n="settings.token"></span> <input id="s-token" type="password" autocomplete="off"></label>
+        <small data-i18n="settings.tokenHelp"></small>
         <div class="grid">
-          <label>Tên field hạn chót <input id="s-due" placeholder="Due Date"></label>
-          <label>Tên field trạng thái <input id="s-statef" placeholder="State"></label>
+          <label><span data-i18n="settings.dueField"></span> <input id="s-due" placeholder="Due Date"></label>
+          <label><span data-i18n="settings.stateField"></span> <input id="s-statef" placeholder="State"></label>
         </div>
-        <label>Trạng thái khi bấm “Hoàn thành” (để trống = tự chọn trạng thái đã giải quyết) <input id="s-done" placeholder="Done / Closed…"></label>
+        <label><span data-i18n="settings.doneState"></span> <input id="s-done" placeholder="Done / Closed…"></label>
 
 
-        <h3>Khởi động</h3>
-        <label class="row"><input id="s-auto" type="checkbox"> Tự khởi động cùng Windows</label>
+        <h3 data-i18n="settings.startup"></h3>
+        <label class="row"><input id="s-auto" type="checkbox"> <span data-i18n="settings.autoStart"></span></label>
         </div>
         <div class="sset" data-sec="notify" hidden>
-        <h3>Chu kỳ &amp; giờ làm việc</h3>
-        <small>Giờ làm việc theo quy định: T2–T6, 8h15–12h00 và 13h15–17h30. App chỉ nhắc trong khung giờ này.</small>
+        <h3 data-i18n="settings.cycle"></h3>
+        <small data-i18n="settings.workHoursHelp"></small>
         <div class="grid">
-          <label>Kiểm tra mỗi (phút) <input id="s-check" type="number" min="1"></label>
-          <label>Nhắc lại việc chưa có (phút) <input id="s-remind" type="number" min="5"></label>
-          <label>Snooze (phút) <input id="s-snooze" type="number" min="5"></label>
+          <label><span data-i18n="settings.checkEvery"></span> <input id="s-check" type="number" min="1"></label>
+          <label><span data-i18n="settings.remindEvery"></span> <input id="s-remind" type="number" min="5"></label>
+          <label><span data-i18n="settings.snooze"></span> <input id="s-snooze" type="number" min="5"></label>
         </div>
-        <label class="row"><input id="s-popup" type="checkbox"> Hiện popup cảnh báo (kèm nút Snooze / Xong) ngoài thông báo Windows</label>
+        <label class="row"><input id="s-popup" type="checkbox"> <span data-i18n="settings.popup"></span></label>
 
-        <h3>Loại nhắc nhở</h3>
-        <label class="row"><input id="s-nonotask" type="checkbox"> Cảnh báo “Không có việc” — hệ thống kiểm tra lúc <input id="s-checkt" class="w2" placeholder="09:00, 14:00">, nhắc trước <input id="s-pre" type="number" min="5" class="w"> phút</label>
-        <label>Loại việc tính là “đang có việc” <input id="s-kitypes" placeholder="Task, Feature, User Story, Bug"></label>
-        <label>Trạng thái không tính là đang có việc <input id="s-hold" placeholder="On Hold"></label>
-        <label class="row"><input id="s-notifydue" type="checkbox"> Việc sắp/đã quá hạn — báo khi còn dưới <input id="s-warnw" type="number" min="1" class="w"> giờ làm việc</label>
-        <label class="row"><input id="s-events" type="checkbox"> <b>Thông báo sự kiện</b> (kiểm tra mỗi chu kỳ ở trên):</label>
+        <h3 data-i18n="settings.reminderTypes"></h3>
+        <label class="row"><input id="s-nonotask" type="checkbox"> <span data-i18n="settings.noTaskBefore"></span> <input id="s-checkt" class="w2" placeholder="09:00, 14:00"><span data-i18n="settings.noTaskMiddle"></span> <input id="s-pre" type="number" min="5" class="w"> <span data-i18n="settings.noTaskAfter"></span></label>
+        <label><span data-i18n="settings.kiTypes"></span> <input id="s-kitypes" placeholder="Task, Feature, User Story, Bug"></label>
+        <label><span data-i18n="settings.holdStates"></span> <input id="s-hold" placeholder="On Hold"></label>
+        <label class="row"><input id="s-notifydue" type="checkbox"> <span data-i18n="settings.dueBefore"></span> <input id="s-warnw" type="number" min="1" class="w"> <span data-i18n="settings.dueAfter"></span></label>
+        <label class="row"><input id="s-events" type="checkbox"> <b data-i18n="settings.events"></b> <span data-i18n="settings.eventsHelp"></span></label>
         <div class="sub">
-          <label class="row"><input id="s-newtask" type="checkbox"> Được giao việc mới</label>
-          <label class="row"><input id="s-bug" type="checkbox"> Có bug mới được giao (Tester log bug)</label>
-          <label class="row"><input id="s-reopen" type="checkbox"> Việc bị mở lại (Reopened)</label>
-          <label class="row"><input id="s-duechg" type="checkbox"> Hạn của việc bị người khác đổi</label>
-          <label class="row"><input id="s-comment" type="checkbox"> Comment mới / được @mention</label>
-          <label class="row"><input id="s-evwh" type="checkbox"> Sự kiện ngoài giờ làm việc thì gom lại, báo vào đầu giờ làm việc kế tiếp</label>
+          <label class="row"><input id="s-newtask" type="checkbox"> <span data-i18n="settings.evNewTask"></span></label>
+          <label class="row"><input id="s-bug" type="checkbox"> <span data-i18n="settings.evBug"></span></label>
+          <label class="row"><input id="s-reopen" type="checkbox"> <span data-i18n="settings.evReopen"></span></label>
+          <label class="row"><input id="s-duechg" type="checkbox"> <span data-i18n="settings.evDueChange"></span></label>
+          <label class="row"><input id="s-comment" type="checkbox"> <span data-i18n="settings.evComment"></span></label>
+          <label class="row"><input id="s-evwh" type="checkbox"> <span data-i18n="settings.evWorkHours"></span></label>
         </div>
-        <label class="row"><input id="s-brief" type="checkbox"> Tóm tắt đầu ngày và tổng kết cuối ngày lúc <input id="s-sumt" type="time"></label>
-        <label class="row"><input id="s-stale" type="checkbox"> Task đang làm mà <input id="s-staled" type="number" min="1" class="w"> ngày chưa cập nhật</label>
-        <label>Các State tính là “đang làm” (cách nhau dấu phẩy) <input id="s-inprog" placeholder="In Progress"></label>
+        <label class="row"><input id="s-brief" type="checkbox"> <span data-i18n="settings.briefing"></span> <input id="s-sumt" type="time"></label>
+        <label class="row"><input id="s-stale" type="checkbox"> <span data-i18n="settings.staleBefore"></span> <input id="s-staled" type="number" min="1" class="w"> <span data-i18n="settings.staleAfter"></span></label>
+        <label><span data-i18n="settings.inProgressStates"></span> <input id="s-inprog" placeholder="In Progress"></label>
 
-        <h3>Nghỉ phép / công tác</h3>
-        <small>Đã báo Trưởng nhóm thì thêm vào đây: trong những ngày này app không nhắc “Không có việc” và các cảnh báo khác.</small>
-        <div class="actions"><input id="lv-from" type="date"> → <input id="lv-to" type="date"><button type="button" id="lv-add">Thêm</button></div>
+        <h3 data-i18n="settings.leave"></h3>
+        <small data-i18n="settings.leaveHelp"></small>
+        <div class="actions"><input id="lv-from" type="date"> → <input id="lv-to" type="date"><button type="button" id="lv-add" data-i18n="common.add"></button></div>
         <ul id="lv-list" class="plainlist"></ul>
 
         </div>
         <div class="sset" data-sec="ui" hidden>
-        <h3>Giao diện</h3>
-        <small>Thay đổi được áp dụng và lưu ngay, không cần bấm Lưu.</small>
-        <div class="blk"><span class="lbl">Chủ đề</span>
-          <div class="seg" id="ui-theme">
-            <button type="button" data-v="light">☀️ Sáng</button>
-            <button type="button" data-v="dark">🌙 Tối</button>
-            <button type="button" data-v="system">🖥 Theo hệ thống</button>
-            <button type="button" data-v="contrast">◐ Tương phản cao</button>
+        <h3 data-i18n="ui.title"></h3>
+        <small data-i18n="ui.help"></small>
+        <div class="blk"><span class="lbl" data-i18n="ui.language"></span>
+          <div class="seg" id="ui-lang">
+            <button type="button" data-v="vi">Tiếng Việt</button>
+            <button type="button" data-v="en">English</button>
           </div>
         </div>
-        <div class="blk"><span class="lbl">Màu nhấn</span><div class="swatches" id="ui-accent"></div></div>
-        <label>Font chữ <select id="ui-font"></select></label>
-        <div class="blk"><span class="lbl">Cỡ chữ: <b id="ui-fs-val"></b></span>
+        <div class="blk"><span class="lbl" data-i18n="ui.theme"></span>
+          <div class="seg" id="ui-theme">
+            <button type="button" data-v="light" data-i18n="ui.light"></button>
+            <button type="button" data-v="dark" data-i18n="ui.dark"></button>
+            <button type="button" data-v="system" data-i18n="ui.system"></button>
+            <button type="button" data-v="contrast" data-i18n="ui.contrast"></button>
+          </div>
+        </div>
+        <div class="blk"><span class="lbl" data-i18n="ui.accent"></span><div class="swatches" id="ui-accent"></div></div>
+        <label><span data-i18n="ui.font"></span> <select id="ui-font"></select></label>
+        <div class="blk"><span class="lbl"><span data-i18n="ui.fontSize"></span> <b id="ui-fs-val"></b></span>
           <div class="fsrow"><small>A</small><input id="ui-fs" type="range" min="12" max="18" step="1"><big>A</big></div>
         </div>
-        <label class="row"><input id="ui-compact" type="checkbox"> Giao diện gọn (khoảng cách nhỏ hơn, hiện được nhiều dòng hơn)</label>
+        <label class="row"><input id="ui-compact" type="checkbox"> <span data-i18n="ui.compact"></span></label>
         <div class="preview">
-          <small>Xem trước</small>
-          <div class="pv-row"><b class="key">GAME-1</b><div class="grow">Ví dụ một dòng task</div><span class="badge over">Quá hạn</span></div>
-          <div class="actions"><button type="button" class="primary">Nút chính</button><button type="button">Nút thường</button></div>
+          <small data-i18n="ui.preview"></small>
+          <div class="pv-row"><b class="key">GAME-1</b><div class="grow" data-i18n="ui.previewRow"></div><span class="badge over" data-i18n="list.overdue"></span></div>
+          <div class="actions"><button type="button" class="primary" data-i18n="ui.previewPrimary"></button><button type="button" data-i18n="ui.previewButton"></button></div>
         </div>
-        <div class="actions"><button type="button" id="ui-reset">Đặt lại giao diện mặc định</button></div>
+        <div class="actions"><button type="button" id="ui-reset" data-i18n="ui.reset"></button></div>
         </div>
         <div class="sset" data-sec="update" hidden>
-        <h3>Cập nhật ứng dụng</h3>
-        <label class="row"><input id="s-autoupdate" type="checkbox"> Tự kiểm tra bản mới (khi mở app và mỗi 4 giờ)</label>
-        <div class="actions"><button type="button" id="upd-check">Kiểm tra cập nhật ngay</button><span id="upd-info"></span></div>
+        <h3 data-i18n="update.title"></h3>
+        <label class="row"><input id="s-autoupdate" type="checkbox"> <span data-i18n="update.auto"></span></label>
+        <div class="actions"><button type="button" id="upd-check" data-i18n="update.checkNow"></button><span id="upd-info"></span></div>
         <small id="upd-help"></small>
 
         </div>
         <div class="sset" data-sec="log" hidden>
-        <h3>Nhật ký (log) để dò lỗi</h3>
-        <label class="row"><input id="s-debuglog" type="checkbox"> Ghi log chi tiết: các bước thực hiện theo thứ tự, request/response gửi tới YouTrack (token được giấu). Bật khi cần dò lỗi, nhớ bấm Lưu.</label>
+        <h3 data-i18n="log.title"></h3>
+        <label class="row"><input id="s-debuglog" type="checkbox"> <span data-i18n="log.detail"></span></label>
         <div class="actions">
-          <button type="button" id="log-export">Tải log về…</button>
-          <button type="button" id="log-open">Mở thư mục log</button>
-          <button type="button" id="log-clear">Xóa log</button>
+          <button type="button" id="log-export" data-i18n="log.export"></button>
+          <button type="button" id="log-open" data-i18n="log.open"></button>
+          <button type="button" id="log-clear" data-i18n="log.clear"></button>
           <span id="log-info"></span>
         </div>
-        <small>Log lưu tối đa 7 ngày, mỗi ngày một file (tối đa 20 MB). Lỗi luôn được ghi kể cả khi tắt ghi chi tiết. Nội dung log có thể chứa tiêu đề/mô tả task, hãy cân nhắc trước khi gửi cho người khác.</small>
+        <small data-i18n="log.help"></small>
 
         </div>
 
         <div class="actions setfoot">
-          <button type="button" id="s-test">Kiểm tra kết nối</button>
-          <button class="primary">Lưu</button>
+          <button type="button" id="s-test" data-i18n="settings.test"></button>
+          <button class="primary" data-i18n="common.save"></button>
           <span id="s-msg"></span>
         </div>
       </form>
@@ -178,7 +185,7 @@
 
   <!-- Chi tiết task -->
   <dialog id="detail">
-    <div class="dhead"><button id="d-back" hidden></button><h2 id="d-title"></h2><button id="d-web" title="Mở task này trên web YouTrack">↗ Web</button><button id="d-close">✕</button></div>
+    <div class="dhead"><button id="d-back" hidden></button><h2 id="d-title"></h2><button id="d-web" data-i18n-title="detail.openWeb">↗ Web</button><button id="d-close">✕</button></div>
     <div id="d-meta" class="dgrid"></div>
     <div id="d-links"></div>
     <div id="d-desc" class="md"></div>
@@ -186,14 +193,14 @@
     <div id="d-comments"></div>
     <form id="d-comment-form">
       <div id="d-comment-box"></div>
-      <div class="actions"><button class="primary">Add comment</button><button type="button" id="d-comment-cancel">Hủy</button><small>Ctrl+Enter để gửi</small></div>
+      <div class="actions"><button class="primary">Add comment</button><button type="button" id="d-comment-cancel" data-i18n="common.cancel"></button><small data-i18n="detail.sendHint"></small></div>
     </form>
     <span id="d-msg"></span>
   </dialog>
 
   <!-- Xem ảnh phóng to -->
   <dialog id="lightbox">
-    <button id="lb-close" title="Đóng (Esc)">✕</button>
+    <button id="lb-close" data-i18n-title="common.closeEsc">✕</button>
     <div id="lb-stage"><img id="lb-img" alt=""></div>
     <div id="lb-hint"></div>
   </dialog>
@@ -201,16 +208,20 @@
   <!-- Thêm bộ lọc -->
   <dialog id="qdlg">
     <form id="q-form" class="plain">
-      <h3>Lưu bộ lọc</h3>
-      <label>Tên <input id="q-name" required maxlength="40"></label>
-      <label>Truy vấn YouTrack <input id="q-query" required placeholder="project: ABC State: {In Progress}"></label>
-      <small>Ví dụ: <code>project: ABC for: me</code>, <code>reporter: me</code>, <code>Subscriber: me</code>, <code>assignee: {tên đồng nghiệp}</code>.</small>
-      <div class="actions"><button class="primary">Lưu</button><button type="button" id="q-cancel">Hủy</button></div>
+      <h3 data-i18n="filter.title"></h3>
+      <label><span data-i18n="filter.name"></span> <input id="q-name" required maxlength="40"></label>
+      <label><span data-i18n="filter.query"></span> <input id="q-query" required placeholder="project: ABC State: {In Progress}"></label>
+      <small><span data-i18n="filter.examples"></span> <code>project: ABC for: me</code>, <code>reporter: me</code>, <code>Subscriber: me</code>, <code data-i18n="filter.exampleAssignee"></code>.</small>
+      <div class="actions"><button class="primary" data-i18n="common.save"></button><button type="button" id="q-cancel" data-i18n="common.cancel"></button></div>
     </form>
   </dialog>
+  <script src="../locales/vi.js"></script>
+  <script src="../locales/en.js"></script>
+  <script src="../i18n.js"></script>
   <script src="theme.js"></script>
   <script src="../rules.js"></script>
   <script src="editor.js"></script>
+  <script src="select.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

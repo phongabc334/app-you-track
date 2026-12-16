@@ -1,14 +1,14 @@
 // Áp dụng giao diện (dùng chung cho cửa sổ chính và popup cảnh báo)
 const Theme = (() => {
   const ACCENTS = { blue: '#2563eb', violet: '#7c3aed', green: '#16a34a', orange: '#ea580c', pink: '#db2777', teal: '#0d9488' };
-  const FONTS = {
-    system: ['Mặc định (Segoe UI / hệ thống)', '"Segoe UI",system-ui,-apple-system,sans-serif'],
+  const FONTS = { // [tên hiển thị hoặc key trong locales, font-family]
+    system: ['font.system', '"Segoe UI",system-ui,-apple-system,sans-serif'],
     arial: ['Arial', 'Arial,Helvetica,sans-serif'],
     tahoma: ['Tahoma', 'Tahoma,Verdana,sans-serif'],
     verdana: ['Verdana', 'Verdana,Geneva,sans-serif'],
     calibri: ['Calibri', 'Calibri,"Segoe UI",sans-serif'],
-    times: ['Times New Roman (có chân)', '"Times New Roman",Times,serif'],
-    mono: ['Consolas (đơn cách)', 'Consolas,"Cascadia Mono","Courier New",monospace'],
+    times: ['font.times', '"Times New Roman",Times,serif'],
+    mono: ['font.mono', 'Consolas,"Cascadia Mono","Courier New",monospace'],
   };
   const DEFAULTS = { theme: 'system', accent: 'blue', font: 'system', fontSize: 14, compact: false };
   const mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
