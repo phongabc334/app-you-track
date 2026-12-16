@@ -613,6 +613,10 @@ async function validateNew(fields) {
   return errs;
 }
 
+// Enter không được tạo task (dễ tạo nhầm khi đang nhập dở): chỉ tạo khi bấm nút "Tạo task". Ô mô tả vẫn xuống dòng bình thường.
+$('#new-form').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.isComposing && e.target.matches('input, button:not([type=button])')) e.preventDefault();
+});
 $('#new-form').onsubmit = async e => {
   e.preventDefault();
   $('#n-msg').textContent = tr('common.checking');
