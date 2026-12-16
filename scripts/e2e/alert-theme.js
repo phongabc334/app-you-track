@@ -1,0 +1,1 @@
+module.exports = async ({ ev, sleep }) => { await sleep(1500); console.log(await ev(`JSON.stringify({theme:document.documentElement.dataset.theme, bg:getComputedStyle(document.body).backgroundColor, pri:getComputedStyle(document.documentElement).getPropertyValue('--pri'), cards:document.querySelectorAll('.card').length})`)); };

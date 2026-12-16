@@ -159,7 +159,7 @@ Ed.setImageResolver(src => {
 async function openDetail(t) {
   detailId = t.id;
   $('#d-title').textContent = `${t.key} — ${t.summary}`;
-  $('#d-meta').textContent = 'Đang tải…';
+  $('#d-meta').replaceChildren(el('small', '', 'Đang tải…'));
   $('#d-desc').textContent = '';
   $('#d-comments').replaceChildren();
   $('#d-links').replaceChildren();
@@ -227,12 +227,35 @@ function commentCard(c) {
   box.append(main);
   return box;
 }
+// ---- Thông tin task (lưới nhãn / giá trị), thời gian hiển thị dạng ngày giờ ----
+const WD = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const p2s = n => String(n).padStart(2, '0');
+function fmtDateTime(ms) { const d = new Date(ms); return `${WD[d.getDay()]}, ${p2s(d.getDate())}/${p2s(d.getMonth() + 1)}/${d.getFullYear()} ${p2s(d.getHours())}:${p2s(d.getMinutes())}`; }
+function fmtDateOnly(ms) { const d = new Date(ms); return `${WD[d.getUTCDay()]}, ${p2s(d.getUTCDate())}/${p2s(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`; } // field kiểu date lưu 00:00 UTC
+function fieldText(f) {
+  const v = f.value, ft = f.projectCustomField?.field?.fieldType?.id || '';
+  if (v == null || v === '' || (Array.isArray(v) && !v.length)) return null;
+  if (typeof v === 'number') return ft === 'date' ? fmtDateOnly(v) : ft === 'date and time' || (v > 9e11 && /hạn|lúc|time|date|ngày/i.test(f.name)) ? fmtDateTime(v) : String(v);
+  const one = x => x.fullName || x.name || x.presentation || x.login || (x.minutes != null ? Math.floor(x.minutes / 60) + 'h' + (x.minutes % 60 ? ' ' + (x.minutes % 60) + 'm' : '') : '');
+  return Array.isArray(v) ? v.map(one).join(', ') : typeof v === 'object' ? one(v) : String(v);
+}
+function renderMeta(d) {
+  const box = $('#d-meta');
+  const cell = (label, text, cls = '') => { const c = el('div', 'f ' + cls); c.append(el('small', '', label), el('div', 'v', text)); return c; };
+  const cells = [cell('Người báo cáo', d.reporter?.fullName || '?'), cell('Tạo lúc', fmtDateTime(d.created)), cell('Cập nhật', fmtDateTime(d.updated))];
+  if (d.resolved) cells.push(cell('Đóng lúc', fmtDateTime(d.resolved), 'ok'));
+  for (const f of d.customFields || []) {
+    const t = fieldText(f);
+    if (t == null) continue;
+    const isDue = /^hạn$|due/i.test(f.name) && typeof f.value === 'number';
+    cells.push(cell(f.name, t, isDue && !d.resolved && f.value < Date.now() ? 'over' : /^(trạng thái|state)$/i.test(f.name) ? 'state' : ''));
+  }
+  box.replaceChildren(...cells);
+}
 async function loadDetail() {
   try {
     const d = await api.taskDetail(detailId);
-    const lab = v => (v && typeof v === 'object' ? v.name || v.fullName || v.login || v.presentation : v);
-    const fields = (d.customFields || []).map(f => [f.name, lab(f.value)]).filter(([, v]) => v != null && v !== '');
-    $('#d-meta').textContent = [`Người báo cáo: ${d.reporter?.fullName || '?'}`, ...fields.map(([k, v]) => `${k}: ${v}`)].join(' · ');
+    renderMeta(d);
     const lk = $('#d-links');
     lk.replaceChildren();
     for (const l of d.links || []) {
@@ -246,7 +269,7 @@ async function loadDetail() {
     if (d.description) Ed.renderInto($('#d-desc'), d.description); else $('#d-desc').innerHTML = '<p class="muted">(Không có mô tả)</p>';
     $('#d-comments').replaceChildren(...(d.comments || []).filter(c => !c.deleted).sort((a, b) => a.created - b.created).map(commentCard));
     if (!(d.comments || []).some(c => !c.deleted)) $('#d-comments').textContent = 'Chưa có comment.';
-  } catch (e) { $('#d-meta').textContent = 'Lỗi: ' + clean(e); }
+  } catch (e) { $('#d-meta').replaceChildren(el('small', '', 'Lỗi: ' + clean(e))); }
 }
 $('#d-close').onclick = () => $('#detail').close();
 $('#d-comment-cancel').onclick = () => commentEd?.clear();
@@ -688,7 +711,17 @@ api.updateState().then(s => {
 $('#upd-check').onclick = () => api.updateCheck();
 
 // Bấm vào ảnh để xem cỡ gốc / thu nhỏ lại
-document.addEventListener('click', e => { const i = e.target.closest?.('.md img.md-img'); if (i && i.src) i.classList.toggle('full'); });
+document.addEventListener('click', e => { const i = e.target.closest?.('.md img.md-img'); if (i && i.src && i.classList.contains('md-img') && !i.classList.contains('broken')) openLightbox(i.src, i.alt); });
+function openLightbox(src, alt) {
+  const dlg = $('#lightbox'), img = $('#lb-img');
+  img.src = src; img.alt = alt || '';
+  img.classList.remove('actual');
+  $('#lb-hint').textContent = 'Bấm vào ảnh để xem cỡ gốc · Esc hoặc bấm nền để đóng';
+  dlg.showModal();
+}
+$('#lb-img').onclick = e => { e.stopPropagation(); const a = $('#lb-img').classList.toggle('actual'); $('#lb-hint').textContent = a ? 'Đang xem cỡ gốc (cuộn để di chuyển) · bấm lại để vừa khung' : 'Bấm vào ảnh để xem cỡ gốc · Esc hoặc bấm nền để đóng'; };
+$('#lightbox').onclick = e => { if (e.target.id !== 'lb-img') $('#lightbox').close(); };
+$('#lb-close').onclick = () => $('#lightbox').close();
 
 // ---------- Cài đặt: mục con ----------
 function showSec(sec) {

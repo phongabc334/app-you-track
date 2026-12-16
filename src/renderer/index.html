@@ -179,7 +179,7 @@
   <!-- Chi tiết task -->
   <dialog id="detail">
     <div class="dhead"><h2 id="d-title"></h2><button id="d-close">✕</button></div>
-    <div id="d-meta" class="meta"></div>
+    <div id="d-meta" class="dgrid"></div>
     <div id="d-links"></div>
     <div id="d-desc" class="md"></div>
     <h4>Comment</h4>
@@ -189,6 +189,13 @@
       <div class="actions"><button class="primary">Add comment</button><button type="button" id="d-comment-cancel">Hủy</button><small>Ctrl+Enter để gửi</small></div>
     </form>
     <span id="d-msg"></span>
+  </dialog>
+
+  <!-- Xem ảnh phóng to -->
+  <dialog id="lightbox">
+    <button id="lb-close" title="Đóng (Esc)">✕</button>
+    <div id="lb-stage"><img id="lb-img" alt=""></div>
+    <div id="lb-hint"></div>
   </dialog>
 
   <!-- Thêm bộ lọc -->

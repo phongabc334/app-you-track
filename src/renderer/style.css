@@ -128,7 +128,6 @@ input.w2 { width:140px; }
 .md img.md-img { max-width:100%; height:auto; border-radius:6px; border:1px solid var(--bd); cursor:zoom-in; }
 .md img.md-img.loading, .ed-vis img.md-img.loading { min-width:120px; min-height:60px; background:var(--soft); }
 .md img.md-img.broken, .ed-vis img.md-img.broken { min-width:80px; min-height:40px; background:var(--red-bg); }
-.md img.md-img.full { max-width:none; width:auto !important; cursor:zoom-out; }
 
 /* ---- Chế độ gọn ---- */
 body.compact li.task { padding:5px 10px; gap:8px; }
@@ -158,3 +157,23 @@ body.compact form { gap:8px; padding:14px; }
 .fsrow { display:flex; align-items:center; gap:10px; }
 .fsrow input[type=range] { flex:1; padding:0; }
 .grow { flex:1; }
+
+/* ---- Thông tin task ---- */
+.dgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px 18px; margin:8px 0 12px; padding:12px 14px; background:var(--soft); border:1px solid var(--bd); border-radius:8px; }
+.dgrid .f { min-width:0; }
+.dgrid .f small { display:block; font-size:.8em; text-transform:uppercase; letter-spacing:.03em; color:var(--mut); margin-bottom:1px; }
+.dgrid .f .v { font-weight:600; overflow-wrap:anywhere; }
+.dgrid .f.over .v { color:var(--red); }
+.dgrid .f.ok .v { color:var(--ok-tx); }
+.dgrid .f.state .v { display:inline-block; padding:0 10px; border-radius:10px; background:var(--sel); }
+
+/* ---- Xem ảnh phóng to ---- */
+#lightbox { width:96vw; height:94vh; max-width:96vw; max-height:94vh; padding:0; border:0; background:#0b0f14; color:#e4e8ef; overflow:hidden; }
+#lightbox[open] { display:flex; flex-direction:column; }
+#lightbox::backdrop { background:rgba(0,0,0,.8); }
+#lb-close { position:absolute; top:10px; right:12px; z-index:2; background:rgba(255,255,255,.15); color:#fff; border:0; font-size:16px; }
+#lb-stage { flex:1; min-height:0; overflow:auto; display:grid; place-items:center; padding:8px; }
+#lb-img { width:100%; height:100%; object-fit:contain; cursor:zoom-in; }
+#lb-img.actual { width:auto; height:auto; max-width:none; max-height:none; cursor:zoom-out; }
+#lb-stage:has(#lb-img.actual) { place-items:start; }
+#lb-hint { text-align:center; padding:6px; font-size:.86em; color:#9aa6b8; }

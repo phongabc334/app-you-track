@@ -385,8 +385,8 @@ class YouTrack {
     return this.req(`/issues/${id}`, {
       query: {
         fields:
-          'id,idReadable,summary,description,created,updated,reporter(fullName),project(name),' +
-          'customFields(name,value(name,fullName,login,presentation,minutes)),' +
+          'id,idReadable,summary,description,created,updated,resolved,reporter(fullName),project(name),' +
+          'customFields($type,name,value(name,fullName,login,presentation,minutes),projectCustomField(field(fieldType(id)))),' +
           'attachments(id,name,url,mimeType),' +
           'comments(id,text,created,updated,deleted,author(fullName,login),attachments(id,name,url,mimeType),reactions(id,reaction,author(login,fullName))),' +
           'links(direction,linkType(name,sourceToTarget,targetToSource),issues(idReadable,summary,resolved))',
