@@ -352,13 +352,13 @@ document.addEventListener('click', e => {
 // ---------- Tabs, bộ lọc, tìm kiếm ----------
 $$('header nav button').forEach(b => b.onclick = () => {
   $$('header nav button').forEach(x => x.classList.toggle('active', x === b));
-  for (const s of ['tasks', 'new', 'projects', 'settings']) $('#tab-' + s).hidden = s !== b.dataset.tab;
+  for (const s of ['tasks', 'new', 'projects', 'notifs', 'settings']) $('#tab-' + s).hidden = s !== b.dataset.tab;
   if (b.dataset.tab === 'new') loadProjects();
   if (b.dataset.tab === 'projects') loadProjectsTab();
 });
-$$('.filters button').forEach(b => b.onclick = () => {
+$$('#tab-tasks .filters button').forEach(b => b.onclick = () => {
   filter = b.dataset.f;
-  $$('.filters button').forEach(x => x.classList.toggle('active', x === b));
+  $$('#tab-tasks .filters button').forEach(x => x.classList.toggle('active', x === b));
   render();
 });
 $('#search').oninput = render;

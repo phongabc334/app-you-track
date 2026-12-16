@@ -14,6 +14,7 @@
       <button data-tab="tasks" class="active" data-i18n="nav.tasks"></button>
       <button data-tab="new" data-i18n="nav.newTask"></button>
       <button data-tab="projects" data-i18n="nav.projects"></button>
+      <button data-tab="notifs"><span data-i18n="nav.notifs"></span><b id="nt-badge" hidden></b></button>
       <button data-tab="settings" data-i18n="nav.settings"></button>
     </nav>
     <span id="kichip"></span>
@@ -75,6 +76,24 @@
       </div>
       <div id="p-msg" class="msg"></div>
       <div id="p-list"></div>
+    </section>
+
+    <section id="tab-notifs" hidden>
+      <div class="toolbar">
+        <select id="nt-group"></select>
+        <input id="nt-search" data-i18n-placeholder="notifs.search">
+        <button id="nt-settings" data-i18n="notifs.settings"></button>
+      </div>
+      <div class="filters" id="nt-filters">
+        <button data-u="0" class="active"><span data-i18n="list.all"></span> <b id="nt-c-all">0</b></button>
+        <button data-u="1"><span data-i18n="notifs.unread"></span> <b id="nt-c-unread">0</b></button>
+        <span class="grow"></span>
+        <button id="nt-readall" data-i18n="notifs.readAll"></button>
+        <button id="nt-clear" data-i18n="notifs.clear"></button>
+      </div>
+      <div id="nt-list"></div>
+      <p id="nt-empty" class="muted" hidden></p>
+      <small data-i18n="notifs.help"></small>
     </section>
 
     <section id="tab-settings" hidden>
@@ -272,5 +291,6 @@
   <script src="editor.js"></script>
   <script src="select.js"></script>
   <script src="app.js"></script>
+  <script src="notifs.js"></script>
 </body>
 </html>

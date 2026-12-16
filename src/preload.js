@@ -47,6 +47,10 @@ contextBridge.exposeInMainWorld('api', {
   logClient: (level, msg) => ipcRenderer.send('log:client', level, msg),
   listStates: call('states:list'),
   openUrl: call('open:url'),
+  getNotifs: call('notifs:get'),
+  notifsRead: call('notifs:read'),
+  notifsClear: call('notifs:clear'),
+  onNotifs: cb => ipcRenderer.on('notifs:update', (_e, l) => cb(l)),
   onOpenTask: cb => ipcRenderer.on('open:task', (_e, t) => cb(t)),
   onTasks: cb => ipcRenderer.on('tasks:update', (_e, d) => cb(d)),
 });

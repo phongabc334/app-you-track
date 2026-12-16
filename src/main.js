@@ -24,6 +24,7 @@ const store = require('./store');
 }
 const { YouTrack, deadlineOf } = require('./youtrack');
 const { evaluate, diffEvents } = require('./notifier');
+const { createHistory } = require('./history');
 const R = require('./rules');
 const I18n = require('./i18n');
 const { tr } = I18n;
@@ -61,7 +62,7 @@ function saveMemo() { // nhớ việc đã nhắc / snooze để mở lại app 
 function digest(list) {
   list = list.filter(a => !a.at || Date.now() - a.at < PENDING_KEEP_MS);
   if (list.length <= DIGEST_OVER) return list;
-  return [{ title: tr('notify.digestTitle', list.length), body: list.map(a => '• ' + a.title).join('\n'), tag: 'digest', event: true, snoozable: false, keys: [], at: Date.now(),
+  return [{ title: tr('notify.digestTitle', list.length), body: list.map(a => '• ' + a.title).join('\n'), tag: 'digest', event: true, snoozable: false, keys: [], at: Date.now(), hids: list.flatMap(a => a.hids || []),
     items: list.flatMap(a => a.items || []).filter((x, i, arr) => arr.findIndex(y => y.id === x.id) === i).slice(0, 5) }];
 }
 async function addCommentSnippets(c, list) { // kèm đoạn trích comment vào thông báo comment
@@ -73,6 +74,7 @@ async function addCommentSnippets(c, list) { // kèm đoạn trích comment vào
     }
   }
 }
+let history = null; // lịch sử thông báo cho tab "Thông báo" (notifs.json)
 let seen = null;   // ảnh chụp để phát hiện task/comment/mention mới
 
 const client = () => new YouTrack({
@@ -119,7 +121,10 @@ function fire(a) {
   // sự kiện (a.event) thì giữ đủ từng cái để không mất tin; cảnh báo định kỳ cùng loại thì thay bản cũ
   if (a.event && alerts.some(x => x.title === a.title && x.body === a.body)) return;
   a.id = ++alertSeq;
-  if (!a.event) alerts = alerts.filter(x => x.tag !== a.tag);
+  if (!a.event) {
+    alerts = alerts.filter(x => x.tag !== a.tag);
+    a.hids = [history.add(a)]; // sự kiện thì đã ghi lịch sử từ lúc phát hiện (runChecks)
+  }
   alerts.push(a);
   syncAlertWin();
 }
@@ -169,6 +174,7 @@ ipcMain.handle('alert:act', async (_e, { type, id, itemId }) => {
   if (!a) return;
   const it = a.items.find(x => x.id === itemId);
   const drop = () => { alerts = alerts.filter(x => x !== a); };
+  if (a.hids?.length) history.read(a.hids); // đã xử lý trên popup thì coi như đã đọc
   if (type === 'snooze') {
     a.keys.forEach(k => memo.set(k, Date.now() + cfg.snoozeMinutes * 60e3));
     saveMemo();
@@ -221,6 +227,8 @@ async function runChecks(c, tasks, { full = false } = {}) {
     if (watched) watchIds = watched.map(t => t.id);
     r.alerts.forEach(a => { a.at = Date.now(); });
     await addCommentSnippets(c, r.alerts);
+    // ghi từng sự kiện ngay (kể cả ngoài giờ, khi popup còn phải chờ) để tab Thông báo luôn đủ
+    r.alerts.forEach(a => { a.hids = [history.add(a)]; });
     log.info('check', `Sự kiện mới: ${r.alerts.length}`, { alerts: r.alerts.map(a => a.title + ' | ' + a.body.split('\n')[0]) });
     // sự kiện ngoài giờ làm việc (hoặc đang nghỉ phép) thì gom lại, báo khi vào giờ làm việc kế tiếp
     if (cfg.eventsOnlyWorkHours && (!R.inWorkTime(now.getTime()) || R.onLeave(cfg, now.getTime()))) pendingEvents.push(...r.alerts);
@@ -407,6 +415,9 @@ ipcMain.handle('projects:requirements', (_e, id) => client().requirements(id).ca
 ipcMain.handle('projects:template', (_e, id) => client().draftTemplate(id).catch(() => ''));
 ipcMain.handle('projects:fields', (_e, id) => client().projectFields(id));
 ipcMain.handle('me:get', async () => { if (!me) me = await client().me(); return me; });
+ipcMain.handle('notifs:get', () => history.list());
+ipcMain.handle('notifs:read', (_e, ids) => history.read(ids));
+ipcMain.handle('notifs:clear', () => history.clear());
 ipcMain.handle('states:list', async () => {
   if (!statesCache) statesCache = await client().states().catch(() => []);
   return statesCache;
@@ -425,6 +436,10 @@ app.whenReady().then(async () => {
   process.on('uncaughtException', e => log.error('main', 'uncaughtException: ' + (e.stack || e.message)));
   process.on('unhandledRejection', e => log.error('main', 'unhandledRejection: ' + (e?.stack || e)));
   seen = loadJson('seen.json', null);
+  history = createHistory({
+    list: loadJson('notifs.json', []), save: l => saveJson('notifs.json', l),
+    onChange: l => win && !win.isDestroyed() && win.webContents.send('notifs:update', l),
+  });
   pendingEvents = loadJson('pending.json', []).filter(a => !a.at || Date.now() - a.at < PENDING_KEEP_MS);
   for (const [k, v] of loadJson('memo.json', [])) memo.set(k, v);
   createWindow();

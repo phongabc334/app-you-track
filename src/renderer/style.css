@@ -258,3 +258,29 @@ select.state { color:var(--c); background-color:var(--cb); border-color:var(--cl
 li.task.child { border-left-style:dashed; position:relative; }
 li.task.child::before { content:'↳'; position:absolute; left:-20px; top:50%; transform:translateY(-50%); color:var(--mut); }
 .parentref { color:var(--mut); }
+
+/* ---- Tab Thông báo ---- */
+#nt-badge { margin-left:6px; padding:0 6px; border-radius:9px; background:#dc2626; color:#fff; font-size:.8em; }
+#nt-search { flex:1; min-width:160px; }
+#nt-filters button:disabled { opacity:.5; cursor:default; }
+.nt-day { margin:16px 0 8px; font-size:.93em; color:var(--mut); }
+.notif { display:flex; gap:12px; align-items:flex-start; padding:10px 14px; background:var(--card); border:1px solid var(--bd); border-left:4px solid var(--bd); border-radius:8px; }
+.notif.unread { border-left-color:var(--pri); background:var(--hl); }
+.notif:not(.unread) .nt-head b { font-weight:500; }
+.nt-main { flex:1; min-width:0; overflow-wrap:anywhere; }
+.nt-head { display:flex; gap:12px; justify-content:space-between; margin-bottom:2px; }
+.nt-head time { color:var(--mut); font-size:.86em; white-space:nowrap; }
+.nt-line { color:var(--mut); font-size:.93em; }
+button.nt-task { display:block; width:100%; padding:3px 6px; margin:0 -6px; border:0; background:none; color:inherit; text-align:left; }
+button.nt-task:hover { background:var(--soft2); }
+.nt-task b { color:var(--pri); }
+.nt-read { padding:2px 8px; }
+#nt-list + #nt-empty + small, #nt-empty { display:block; margin:14px 0; }
+.nt-icon { flex:none; width:1.6em; text-align:center; }
+
+/* ---- Thanh trên cùng: luôn một dòng. Cửa sổ hẹp thì ẩn tên app (đã có trên thanh tiêu đề), giờ cập nhật; nhãn KI tự rút gọn ---- */
+header > * { flex:none; white-space:nowrap; }
+header nav { flex:1 0 auto; }
+#kichip { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+@media (max-width:1180px) { header h1 { display:none; } }
+@media (max-width:1000px) { #status { display:none; } header { gap:10px; padding-inline:14px; } }
