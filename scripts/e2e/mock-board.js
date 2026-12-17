@@ -39,7 +39,7 @@ const out = i => {
 const col = (ordinal, isResolved, ...n) => ({ ordinal, isResolved, fieldValues: n.map(name => ({ name })) });
 const state = { field: { name: 'Trạng thái', fieldType: { id: 'state[1]' } } };
 const AGILES = [
-  { id: 'b1', name: 'Kỹ thuật - Sprint', status: { valid: true }, projects: Object.keys(P).map(shortName => ({ shortName })), columnSettings: { ...state, columns: [col(1, false, 'In Progress', 'Reopened'), col(0, false, 'New'), col(3, false, 'Testing'), col(4, false, 'On Hold'), col(5, true, 'Done', 'Closed', 'Cancelled'), col(2, false, 'Fixed - Chưa build', 'Fixed - Đã build')] } },
+  { id: 'b1', name: 'Kỹ thuật - Sprint', status: { valid: true }, projects: [{ shortName: 'WEB' }, { shortName: 'APP' }], columnSettings: { ...state, columns: [col(1, false, 'In Progress', 'Reopened'), col(0, false, 'New'), col(3, false, 'Testing'), col(4, false, 'On Hold'), col(5, true, 'Done', 'Closed', 'Cancelled'), col(2, false, 'Fixed - Chưa build', 'Fixed - Đã build')] } },
   { id: 'b2', name: 'Bảng hỏng', status: { valid: false }, projects: [{ shortName: 'WEB' }], columnSettings: { ...state, columns: [col(0, false, 'To do')] } },
 ];
 const FIELDS = [['Loại việc', 'enum[1]', ['Feature', 'Task', 'Bug']], ['Assignee', 'user[1]', []], ['Hạn', 'date and time', null], ['Estimation', 'period', null]]
@@ -73,11 +73,13 @@ http.createServer((q, r) => {
     if (p === '/api/users/me') return send({ id: '1-1', login: 'demo', fullName: U.demo });
     if (p === '/api/users/me/drafts') return send({ id: 'draft', description: '**Mục tiêu:**\n**Việc cần làm:**' });
     if (p === '/api/agiles') return send(AGILES);
-    if (p === '/api/admin/projects') return send(Object.keys(P).map(k => ({ id: k, shortName: k, name: P[k] })));
+    if (p === '/api/admin/projects') return send([...Object.keys(P).map(k => ({ id: k, shortName: k, name: P[k], archived: false })), { id: 'EMP', shortName: 'EMP', name: 'Dự án chưa có việc', archived: false }, { id: 'OLD', shortName: 'OLD', name: 'Dự án đã lưu trữ', archived: true }]);
     if (/^\/api\/admin\/projects\/\w+\/customFields$/.test(p)) return send(FIELDS);
     if (p.startsWith('/api/admin/customFieldSettings')) return send([{ values: FULL.map(name => ({ name, isResolved: DONE.includes(name) })) }]);
     if (p === '/api/issues' && q.method === 'GET') {
       let l = db.filter(i => (/#Unresolved/.test(query) ? !i.resolved : /#Resolved/.test(query) ? i.resolved : true));
+      const only = /project: ([^#]+)/.exec(query); // lọc theo dự án như server thật
+      if (only) l = l.filter(i => only[1].includes('{' + i.key.split('-')[0] + '}'));
       if (/for: me/.test(query)) l = l.filter(i => i.who === 'demo');
       return send(l.slice(Number(u.searchParams.get('$skip') || 0)).map(out));
     }

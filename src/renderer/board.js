@@ -3,7 +3,7 @@
   const FALLBACK = [['new'], ['prog', 'reopen'], ['test'], ['hold'], ['done', 'cancel']]; // chưa có bảng Agile nào: gom trạng thái theo nhóm màu
   const RELOAD_MS = 60e3;
   const tab = $('#tab-board'), visible = () => !tab.hidden;
-  let boards = null, tasks = [], loadedAt = 0, seq = 0, loading = false, dragging = null, stale = false;
+  let boards = null, allProjects = null, tasks = [], loadedAt = 0, seq = 0, loading = false, dragging = null, stale = false;
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('board') || '{}'); } catch { /* dữ liệu hỏng: dùng mặc định */ }
   const view = { board: saved.board || '', mine: !!saved.mine, proj: saved.proj || '', over: false, who: '' };
@@ -108,7 +108,7 @@
     const chips = el('div', 'b-chips');
     if (t.type) chip(t.type, /bug/i.test(t.type) ? 'bug' : 'type');
     chip(dueText(t, k), k);
-    if (col.states.length > 1 && !(t.state === col.states[0] && col.name === t.state)) chip(short(t.state, col.name)).dataset.tone = stateTone(t.state);
+    if (col.states.length > 1 || col.fixed) chip(short(t.state, col.name)).dataset.tone = stateTone(t.state);
     const miss = Rules.missingKI(t).filter(n => n !== 'Hạn');
     if (miss.length) chip(tr('board.missing', miss.map(n => I18n.field(n)).join(', ')), 'soon');
     if (t.kids) chip(tr('board.subtasks', t.kidsDone, t.kids));
@@ -200,7 +200,8 @@
     sel.replaceChildren(...(boards || []).map(x => new Option(x.name, x.id)));
     if (b) sel.value = b.id;
 
-    const projects = [...new Map(tasks.map(t => [t.project, t.projectName || t.project])).entries()].sort((x, y) => x[1].localeCompare(y[1]));
+    // mọi dự án xem được, kể cả dự án chưa có việc nào
+    const projects = [...new Map([...(allProjects || []).filter(p => !p.archived).map(p => [p.shortName, p.name]), ...tasks.map(t => [t.project, t.projectName || t.project])]).entries()].sort((x, y) => x[1].localeCompare(y[1]));
     const ps = $('#b-proj');
     ps.replaceChildren(new Option(tr('list.allProjects'), ''), ...projects.map(([k, n]) => new Option(`${n} (${k})`, k)));
     ps.value = projects.some(([k]) => k === view.proj) ? view.proj : '';
@@ -235,7 +236,8 @@
     try {
       if (!myLogin) myLogin = (await api.getMe().catch(() => null))?.login || null; // vừa mở app: bộ lọc "Việc của tôi" cần biết mình là ai
       if (!boards) boards = await api.boards().catch(() => null); // không đọc được bảng: dùng cột mặc định, lần tải sau thử lại
-      const list = await api.boardTasks(board()?.projects || []);
+      if (!allProjects) allProjects = await api.listProjects().catch(() => null);
+      const list = await api.boardTasks(); // mọi dự án, không chỉ các dự án gắn với bảng Agile
       if (my !== seq) return; // đã có lần tải mới hơn
       if (!loadedAt) showError(''); // lần đầu bị mất mạng, nay tải được
       tasks = list;
@@ -270,7 +272,7 @@
   $('#b-board').onchange = e => { view.board = e.target.value; loadedAt = 0; tasks = []; save(); load(); };
   $('#b-search').oninput = paint;
   $('header nav button[data-tab=board]').addEventListener('click', () => { showError(''); paint(); load(); });
-  $('#refresh').addEventListener('click', () => { if (visible()) { boards = null; load(); } });
+  $('#refresh').addEventListener('click', () => { if (visible()) { boards = allProjects = null; load(); } });
   $('#detail').addEventListener('close', () => { if (visible()) load(); });
   api.onTasks(refreshIfOld);
   setInterval(refreshIfOld, 15e3);

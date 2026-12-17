@@ -62,7 +62,7 @@ class YouTrack {
   }
 
   projects() {
-    return this.req('/admin/projects', { query: { fields: 'id,name,shortName', $top: 200 } });
+    return this.req('/admin/projects', { query: { fields: 'id,name,shortName,archived', $top: 200 } });
   }
 
   // Thông tin quản lý dự án: mô tả, trưởng dự án, thành viên, bảng Agile và quyền của tài khoản trên từng dự án

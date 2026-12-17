@@ -42,6 +42,17 @@ module.exports = async ({ ev, shot, sleep, logs, send }) => {
   await ev('document.querySelector("#b-mine").click();1'); ok(Object.values(await board()).flat().sort(), ['WEB-1', 'WEB-2', 'WEB-3'], 'lọc Việc của tôi');
   await ev('document.querySelector("#b-mine").click();document.querySelector("#b-proj").value="API";document.querySelector("#b-proj").dispatchEvent(new Event("change"));1'); ok(Object.values(await board()).flat().sort(), ['API-7', 'API-8'], 'lọc dự án');
 
+  ok(await ev('[...document.querySelector("#b-proj").options].map(o=>o.value).sort()'), ['', 'API', 'APP', 'EMP', 'WEB'], 'danh sách có mọi dự án: chưa có việc, ngoài bảng Agile; bỏ dự án lưu trữ');
+  await ev('document.querySelector("#b-proj").value="EMP";document.querySelector("#b-proj").dispatchEvent(new Event("change"));1'); ok([Object.values(await board()).flat(), await ev('document.querySelector("#b-proj").value')], [[], 'EMP'], 'chọn dự án chưa có việc thì bảng trống, không nhảy về Tất cả');
+
+  await ev('document.querySelector("#b-proj").value="";document.querySelector("#b-proj").dispatchEvent(new Event("change"));1');
+  await drag('WEB-2', 'Done'); await until('document.querySelector("#bdlg").open', 'chọn Done'); await ev('document.querySelector(".bd-opt").click();1');
+  await until('!!document.querySelector(".b-col[aria-label=Done] [data-key=WEB-2]:not(.saving)")', 'WEB-2 sang Done');
+  const tags = key => ev(`[...document.querySelectorAll(".b-card[data-key=${key}] .b-chip[data-tone]")].map(x=>x.textContent)`);
+  ok([await tags('WEB-2'), await tags('WEB-3'), await tags('WEB-1'), await tags('API-8')], [['Done'], ['Closed'], ['In Progress'], ['Blocked']], 'cột nhiều trạng thái: thẻ nào cũng ghi trạng thái, kể cả vừa kéo sang');
+  await pic('board-states');
+  await drag('WEB-2', 'Testing'); await until('!!document.querySelector(".b-col[aria-label=Testing] [data-key=WEB-2]:not(.saving)")', 'WEB-2 về Testing');
+
   console.log('Lọc theo người');
   await ev('document.querySelector("#b-proj").value="";document.querySelector("#b-proj").dispatchEvent(new Event("change"));1');
   const faces = () => ev('[...document.querySelectorAll("#b-people button")].map(b=>b.classList.contains("b-dots")?"…":b.title)');
@@ -74,7 +85,7 @@ module.exports = async ({ ev, shot, sleep, logs, send }) => {
   ok(c.filter(x => x.startsWith('—')).length >= 2, true, 'chia theo ngày');
   const last = 'document.querySelector("#d-comments > :last-child").getBoundingClientRect().bottom<=document.querySelector("#d-comments").getBoundingClientRect().bottom+1';
   ok(await ev(last), true, 'tin mới nhất không bị khuất');
-  ok(rows.filter(r => !/đã đổi Hạn/.test(r)), ['Trần Bình đã tạo task', 'Trần Bình đã thêm Subtask of WEB-1', 'Trần Bình đã đổi Assignee Lê Chi → Demo User', 'Demo User đã đổi Estimation trống → 3h 30m', 'Demo User đã đổi Trạng thái New → In Progress', 'Lê Chi đã đổi Tiêu đề Cập nhật dữ liệu → Cập nhật dữ liệu đơn hàng', 'Demo User đã đổi Trạng thái In Progress → Testing'], 'khung phải là lịch sử, có lần kéo thẻ vừa rồi, ẩn field tự điền');
+  ok(rows.filter(r => !/đã đổi Hạn/.test(r)), ['Trần Bình đã tạo task', 'Trần Bình đã thêm Subtask of WEB-1', 'Trần Bình đã đổi Assignee Lê Chi → Demo User', 'Demo User đã đổi Estimation trống → 3h 30m', 'Demo User đã đổi Trạng thái New → In Progress', 'Lê Chi đã đổi Tiêu đề Cập nhật dữ liệu → Cập nhật dữ liệu đơn hàng', 'Demo User đã đổi Trạng thái In Progress → Testing', 'Demo User đã đổi Trạng thái Testing → Done', 'Demo User đã đổi Trạng thái Done → Testing'], 'khung phải là lịch sử, có lần kéo thẻ vừa rồi, ẩn field tự điền');
   ok(/đã đổi Hạn .+\/\d{4} \d\d:\d\d → .+\/\d{4} 23:00$/.test(rows.find(r => /Hạn/.test(r))), true, 'hạn hiện dạng ngày giờ');
   ok(await ev('[...document.querySelectorAll("#d-history time")].every(t=>/\\d\\d:\\d\\d$/.test(t.textContent))'), true, 'dòng nào cũng có thời gian');
   ok(await ev('(b=>b.scrollHeight-b.scrollTop-b.clientHeight<2)(document.querySelector("#d-history"))'), true, 'mở ra là thấy dòng mới nhất');
