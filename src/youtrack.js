@@ -260,6 +260,11 @@ class YouTrack {
         query: { query: 'project: {' + p.shortName + '}', fields: 'customFields(projectCustomField(' + PCF + '))', $top: 1 },
       });
       list = (issues[0]?.customFields || []).map(c => c.projectCustomField).filter(Boolean);
+      // Task mẫu chỉ có field hợp với Loại việc của nó (vd. task thường không có Mức độ lỗi/Môi trường lỗi/QA phụ trách của Bug),
+      // nên luôn gộp thêm field dò từ draft qua mọi Loại việc/Trạng thái để form có đủ field.
+      const have = new Set(list.map(f => f.field?.name));
+      const extra = await this.fieldsFromDraft(projectId, PCF).catch(e => { log.warn('draft', 'Không dò được field từ draft: ' + e.message); return []; });
+      list = list.concat(extra.filter(f => f.field?.name && !have.has(f.field.name)));
     }
     if (!list.length) list = await this.fieldsFromDraft(projectId, PCF);
     const out = [];
