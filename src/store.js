@@ -6,7 +6,7 @@ const path = require('path');
 const DEFAULTS = {
   baseUrl: '',
   tokenEnc: '',
-  dueField: 'Due Date',
+  dueField: 'Hạn',
   doneState: '', // trống = tự chọn state 'đã giải quyết'
   checkMinutes: 15,
   workStart: '09:00',
@@ -19,6 +19,8 @@ const DEFAULTS = {
   v2: false,
   ui: { theme: 'system', accent: 'blue', font: 'system', fontSize: 14, compact: false, lang: 'vi' }, // giao diện; lang: vi | en
   autoUpdate: true, // tự kiểm tra bản mới
+  autoCleanup: true, // tự dọn log/cache cũ để dữ liệu không phình to
+  cacheLimitMB: 150, // cache Chromium vượt mức này thì tự xóa
   debugLog: false, // ghi log chi tiết (bước thực hiện, request/response) để dò lỗi
   stateField: 'State',
   snoozeMinutes: 30,

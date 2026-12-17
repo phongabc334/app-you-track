@@ -1,9 +1,10 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, shell, nativeImage, screen, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, shell, nativeImage, screen, dialog, session } = require('electron');
 const log = require('./logger');
 const updater = require('./updater');
 const path = require('path');
 const fs = require('fs');
 const store = require('./store');
+const hk = require('./housekeeping');
 
 // Ghi log mọi lệnh từ giao diện: tên lệnh, tham số (đã giấu token/rút gọn), kết quả hoặc lỗi, thời gian.
 {
@@ -30,6 +31,10 @@ const I18n = require('./i18n');
 const { tr } = I18n;
 
 app.setAppUserModelId('com.company.youtrack-desktop');
+// Thư mục dữ liệu có thể được chuyển sang chỗ khác (Cài đặt → Dữ liệu). Phải xử lý trước khi Electron mở thư mục dữ liệu / lấy khóa một-cửa-sổ.
+const DEFAULT_DATA_DIR = app.getPath('userData');
+const DATA_DIR = hk.resolveDataDir(DEFAULT_DATA_DIR);
+if (DATA_DIR !== DEFAULT_DATA_DIR) { app.setPath('userData', DATA_DIR); app.setPath('sessionData', DATA_DIR); }
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let win, tray, timerHandle, quitting = false;
@@ -245,9 +250,15 @@ async function ensureDueField(c) {
   if (dueChecked) return;
   try {
     const fields = await c.dateFields();
-    if (fields.length && !fields.includes(cfg.dueField)) {
-      const guess = fields.find(n => /due|hạn|han|deadline/i.test(n));
-      if (guess) { cfg.dueField = c.dueField = guess; store.save(cfg); }
+    // dateFields liệt kê mọi field ngày của máy chủ (kể cả field không dự án nào dùng, vd. "Due Date" mặc định của YouTrack),
+    // nên chỉ coi tên đang cấu hình là đúng khi field đó thật sự có trong task của mình; không thì chọn field hạn chót đang được dùng.
+    const used = new Set((await c.req('/issues', { query: { query: 'for: me or reporter: me', fields: 'customFields(name)', $top: 30 } })).flatMap(i => (i.customFields || []).map(f => f.name)));
+    const live = fields.filter(n => used.has(n));
+    const ok = fields.includes(cfg.dueField) && (used.has(cfg.dueField) || !live.length);
+    if (fields.length && !ok) {
+      const dueLike = n => /due|hạn|han|deadline/i.test(n);
+      const guess = live.find(dueLike) || fields.find(dueLike);
+      if (guess && guess !== cfg.dueField) { cfg.dueField = c.dueField = guess; store.save(cfg); }
     }
     dueChecked = true;
   } catch { /* không đọc được danh sách field: giữ nguyên cấu hình */ }
@@ -381,6 +392,31 @@ ipcMain.handle('update:state', () => ({ ...updater.getState(), auto: updater.isA
 ipcMain.handle('update:check', () => updater.check());
 ipcMain.handle('update:install', () => updater.install());
 ipcMain.handle('update:download', () => updater.openDownload());
+// ---- Dữ liệu: dung lượng, dọn rác, chuyển thư mục ----
+const clearCaches = async () => { const ses = session.defaultSession; await ses.clearCache(); await ses.clearCodeCaches({}); };
+const dataInfo = () => { const p = hk.readPointer(DEFAULT_DATA_DIR); return { dir: DATA_DIR, defaultDir: DEFAULT_DATA_DIR, isDefault: DATA_DIR === DEFAULT_DATA_DIR, usage: hk.usage(DATA_DIR), error: p.error || '', failedTarget: p.failedTarget || '' }; };
+ipcMain.handle('data:info', () => dataInfo());
+ipcMain.handle('data:clean', async () => { const r = await hk.cleanNow(DATA_DIR, { clearCaches }); return { freed: r.freed, ...dataInfo() }; });
+ipcMain.handle('data:open', () => shell.openPath(DATA_DIR));
+// Bước 1: chọn thư mục đích và kiểm tra; chưa đổi gì. Trả về { target } hoặc { error }.
+ipcMain.handle('data:pick', async (_e, toDefault) => {
+  let target = DEFAULT_DATA_DIR;
+  if (!toDefault) {
+    const r = await dialog.showOpenDialog(win, { title: tr('data.pickDialog'), properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    target = hk.targetFor(r.filePaths[0]);
+  }
+  const bad = hk.checkTarget(DATA_DIR, target, DEFAULT_DATA_DIR);
+  return bad ? { error: bad, target } : { target };
+});
+// Bước 2: giao diện đã xác nhận → ghi yêu cầu chuyển rồi khởi động lại; việc chép diễn ra lúc khởi động khi chưa có file nào bị khóa.
+ipcMain.handle('data:apply', (_e, target) => {
+  if (typeof target !== 'string' || !path.isAbsolute(target)) throw new Error('target');
+  hk.requestMove(DEFAULT_DATA_DIR, target);
+  quitting = true;
+  app.relaunch();
+  app.exit(0);
+});
 ipcMain.handle('log:info', () => ({ enabled: log.isEnabled(), dir: log.dir(), files: log.files().length, bytes: log.size() }));
 ipcMain.handle('log:export', async () => {
   const r = await dialog.showSaveDialog(win, { title: tr('log.saveDialog'), defaultPath: `youtrack-desktop-log-${new Date().toLocaleDateString('sv-SE')}.txt`, filters: [{ name: 'Log', extensions: ['txt', 'log'] }] });
@@ -432,6 +468,16 @@ app.on('before-quit', () => { quitting = true; });
 app.on('activate', showWindow); // macOS: bấm icon trên Dock thì mở lại cửa sổ
 app.on('window-all-closed', () => {});
 
+// Dọn tự động: log quá hạn/quá dung lượng, cache Chromium vượt giới hạn; cắt bớt mốc của task không còn theo dõi
+async function sweepData() {
+  if (cfg.autoCleanup === false) return;
+  try {
+    if (seen) { seen = hk.trimState(seen); saveJson('seen.json', seen); }
+    const r = await hk.sweep(DATA_DIR, { cacheLimitMB: cfg.cacheLimitMB || 150, clearCaches });
+    if (r.freedLogs || r.freedCache) log.info('cleanup', 'Đã dọn', { freedLogs: r.freedLogs, freedCache: r.freedCache });
+  } catch (e) { log.warn('cleanup', 'Dọn dữ liệu lỗi: ' + e.message); }
+}
+
 app.whenReady().then(async () => {
   cfg = store.load();
   I18n.set(cfg.ui?.lang);
@@ -446,6 +492,8 @@ app.whenReady().then(async () => {
   pendingEvents = loadJson('pending.json', []).filter(a => !a.at || Date.now() - a.at < PENDING_KEEP_MS);
   for (const [k, v] of loadJson('memo.json', [])) memo.set(k, v);
   createWindow();
+  sweepData();
+  setInterval(sweepData, 6 * 3600e3); // dọn định kỳ để app chạy nhiều ngày không phình to
   updater.init({
     sendState: s => win && !win.isDestroyed() && win.webContents.send('update:state', s),
     beforeInstall: () => { quitting = true; },

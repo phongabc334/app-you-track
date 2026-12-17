@@ -193,6 +193,7 @@ function rowEl(t, k) {
 // ---------- Chi tiết task ----------
 const initials = n => (String(n || '?').trim().split(/\s+/).slice(-2).map(w => w[0]).join('') || '?').toUpperCase();
 let meLogin = null, commentEd = null, detailFiles = [], imgCache = new Map();
+const IMG_CACHE_MAX = 40;
 // Ảnh trong mô tả/comment: tên file đính kèm (hoặc đường dẫn /api/files/… của YouTrack) -> data URL
 Ed.setImageResolver(src => {
   let path = null;
@@ -200,7 +201,10 @@ Ed.setImageResolver(src => {
   else if (src.startsWith('/')) path = src;
   else { const name = decodeURIComponent(src); const f = [...detailFiles].reverse().find(x => x.name === name); path = f?.url || null; }
   if (!path) return null;
-  if (!imgCache.has(path)) imgCache.set(path, api.fetchImage(path).catch(() => null));
+  if (!imgCache.has(path)) {
+    imgCache.set(path, api.fetchImage(path).catch(() => { imgCache.delete(path); return null; })); // lỗi thì không nhớ, lần sau thử lại
+    while (imgCache.size > IMG_CACHE_MAX) imgCache.delete(imgCache.keys().next().value); // ảnh là data URL lớn: giữ tối đa vài chục ảnh gần nhất
+  } else { const v = imgCache.get(path); imgCache.delete(path); imgCache.set(path, v); }
   return imgCache.get(path);
 });
 let detailStack = [], detailCur = null;
@@ -797,14 +801,14 @@ $('#new-form').onsubmit = async e => {
 // ---------- Cài đặt ----------
 const map = {
   baseUrl: '#s-url', dueField: '#s-due', stateField: '#s-statef', doneState: '#s-done',
-  checkMinutes: '#s-check', warnWorkHours: '#s-warnw', remindMinutes: '#s-remind', snoozeMinutes: '#s-snooze',
+  checkMinutes: '#s-check', cacheLimitMB: '#s-cachelimit', warnWorkHours: '#s-warnw', remindMinutes: '#s-remind', snoozeMinutes: '#s-snooze',
   summaryTime: '#s-sumt', staleDays: '#s-staled', inProgressStates: '#s-inprog',
   checkTimes: '#s-checkt', preCheckMinutes: '#s-pre', kiTypes: '#s-kitypes', holdStates: '#s-hold',
 };
 const checks = {
   notifyNoTask: '#s-nonotask', notifyDue: '#s-notifydue', autoStart: '#s-auto', notifyEvents: '#s-events', notifyNewTask: '#s-newtask', notifyBug: '#s-bug', notifyReopen: '#s-reopen', notifyState: '#s-state', notifyStateMine: '#s-state-mine', notifyStateReporter: '#s-state-rep', notifyStateQA: '#s-state-qa', notifyTesting: '#s-testing',
   notifyDueChange: '#s-duechg', notifyComment: '#s-comment', notifyCommentReporter: '#s-comment-rep', notifyCommentQA: '#s-comment-qa', eventsOnlyWorkHours: '#s-evwh',
-  notifyBriefing: '#s-brief', notifyStale: '#s-stale', debugLog: '#s-debuglog', autoUpdate: '#s-autoupdate',
+  notifyBriefing: '#s-brief', notifyStale: '#s-stale', debugLog: '#s-debuglog', autoCleanup: '#s-autoclean', autoUpdate: '#s-autoupdate',
 };
 
 function renderLeave() {
@@ -894,6 +898,35 @@ setInterval(render, 60e3); // cập nhật nhãn quá hạn theo thời gian
   if (settings.hasToken) api.listStates().then(s => { states = s; render(); });
 })();
 
+// ---------- Dữ liệu: dọn rác, chuyển thư mục ----------
+const fmtBytes = n => (n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+async function refreshDataInfo() {
+  try {
+    const i = await api.dataInfo(), u = i.usage;
+    $('#data-dir').textContent = i.dir;
+    $('#data-usage').textContent = tr('data.usage', fmtBytes(u.total), fmtBytes(u.data), fmtBytes(u.logs), fmtBytes(u.cache));
+    $('#data-reset').hidden = i.isDefault;
+    const err = $('#data-error');
+    err.hidden = !i.error;
+    err.textContent = i.error ? tr('data.moveFailed', i.failedTarget, i.error) : '';
+  } catch { /* chưa sẵn sàng */ }
+}
+$('#data-clean').onclick = async () => {
+  try { const r = await api.dataClean(); $('#s-msg').textContent = tr('data.cleaned', fmtBytes(r.freed)); refreshDataInfo(); refreshLogInfo(); } catch (e) { $('#s-msg').textContent = tr('common.error', clean(e)); }
+};
+$('#data-open').onclick = () => api.dataOpen();
+async function moveData(toDefault) {
+  try {
+    const r = await api.dataPick(toDefault);
+    if (r.canceled) return;
+    if (r.error) { $('#s-msg').textContent = ({ notAbsolute: tr('data.err.notAbsolute'), same: tr('data.err.same'), nested: tr('data.err.nested', r.target), notEmpty: tr('data.err.notEmpty', r.target), notWritable: tr('data.err.notWritable', r.target) })[r.error] || tr('common.error', r.error); return; }
+    if (!confirm(tr('data.confirmMove', r.target))) return;
+    await api.dataApply(r.target); // app khởi động lại, chép dữ liệu rồi mở lên ở chỗ mới
+  } catch (e) { $('#s-msg').textContent = tr('common.error', clean(e)); }
+}
+$('#data-move').onclick = () => moveData(false);
+$('#data-reset').onclick = () => moveData(true);
+
 // ---------- Log ----------
 async function refreshLogInfo() {
   try {
@@ -907,7 +940,7 @@ $('#log-export').onclick = async () => {
 };
 $('#log-open').onclick = () => api.logOpen();
 $('#log-clear').onclick = async () => { if (confirm(tr('log.confirmClear'))) { await api.logClear(); refreshLogInfo(); } };
-$$('header nav button').forEach(b => b.addEventListener('click', () => b.dataset.tab === 'settings' && (refreshLogInfo(), renderStateList())));
+$$('header nav button').forEach(b => b.addEventListener('click', () => b.dataset.tab === 'settings' && (refreshLogInfo(), refreshDataInfo(), renderStateList())));
 // lỗi JavaScript trong giao diện cũng ghi vào log
 window.addEventListener('error', e => api.logClient('error', 'JS error: ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
 window.addEventListener('unhandledrejection', e => api.logClient('error', 'Promise lỗi: ' + (e.reason?.message || e.reason)));

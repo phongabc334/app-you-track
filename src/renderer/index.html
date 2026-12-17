@@ -118,6 +118,7 @@
         <button type="button" data-sec="notify" data-i18n="settings.tabNotify"></button>
         <button type="button" data-sec="ui" data-i18n="settings.tabUi"></button>
         <button type="button" data-sec="update" data-i18n="settings.tabUpdate"></button>
+        <button type="button" data-sec="data" data-i18n="settings.tabData"></button>
         <button type="button" data-sec="log" data-i18n="settings.tabLog"></button>
       </nav>
       <form id="set-form">
@@ -218,6 +219,24 @@
         <label class="row"><input id="s-autoupdate" type="checkbox"> <span data-i18n="update.auto"></span></label>
         <div class="actions"><button type="button" id="upd-check" data-i18n="update.checkNow"></button><span id="upd-info"></span></div>
         <small id="upd-help"></small>
+
+        </div>
+        <div class="sset" data-sec="data" hidden>
+        <h3 data-i18n="data.title"></h3>
+        <p class="row"><span data-i18n="data.location"></span> <code id="data-dir"></code></p>
+        <p id="data-usage"></p>
+        <p id="data-error" class="hint err" hidden></p>
+        <div class="actions">
+          <button type="button" id="data-clean" data-i18n="data.clean"></button>
+          <button type="button" id="data-open" data-i18n="data.open"></button>
+          <button type="button" id="data-move" data-i18n="data.move"></button>
+          <button type="button" id="data-reset" data-i18n="data.reset"></button>
+        </div>
+        <small data-i18n="data.moveHelp"></small>
+        <h3 data-i18n="data.cleanTitle"></h3>
+        <label class="row"><input id="s-autoclean" type="checkbox"> <span data-i18n="data.auto"></span></label>
+        <label><span data-i18n="data.cacheLimit"></span> <input id="s-cachelimit" type="number" min="20" max="5000"></label>
+        <small data-i18n="data.cleanHelp"></small>
 
         </div>
         <div class="sset" data-sec="log" hidden>
