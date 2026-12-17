@@ -537,7 +537,7 @@ let dueAuto = true;
 function autoDue() {
   const est = ctl('Estimation'), due = ctl('Hạn');
   if (!dueAuto || !est || !due || due === document.activeElement) return;
-  if (!est.value.trim()) { due.value = nextDefaultDue(); return; }
+  if (est.disabled || !est.value.trim()) { due.value = nextDefaultDue(); return; }
   const m = Rules.parseEstimateMin(est.value);
   if (m > 0 && m <= Rules.MAX_ESTIMATE_MIN) due.value = dueInput(Rules.addWorkMinutes(Date.now(), m)); // đang gõ dở / sai định dạng thì để nguyên
 }
@@ -620,7 +620,8 @@ function setAutoDesc(text) {
 
 // Yêu cầu bắt buộc của loại việc đang chọn theo server (nếu đã dò được)
 const reqNow = () => { const t = ctl('Loại việc')?.value; return reqMap && reqMap[t] ? reqMap[t] : null; };
-const isReq = f => { const r = reqNow(); return f.required || (r ? r.fields.some(n => norm(n) === norm(f.name)) : forced(f) && !(norm(f.name) === 'estimation' && ctl('Loại việc')?.value === 'Bug')); };
+const noEst = type => ['Bug', 'Feature'].includes(type); // quy định: Estimation chỉ bắt buộc với Task, User Story
+const isReq = f => { const r = reqNow(); return f.required || (r ? r.fields.some(n => norm(n) === norm(f.name)) : forced(f) && !(norm(f.name) === 'estimation' && noEst(ctl('Loại việc')?.value))); };
 
 // Ghi chú bắt buộc do workflow của server trả về bằng tiếng Việt: dịch các câu đã biết, câu lạ thì giữ nguyên
 function noteText(n) {
@@ -629,8 +630,28 @@ function noteText(n) {
   return m ? tr('create.noteTitle', m[1]) : /^mô tả/i.test(n) ? tr('create.noteDescription') : n;
 }
 
+// Field chỉ hiện khi đúng điều kiện của dự án (theo Loại việc, Trạng thái…), như form trên web. Field đang ẩn thì không gửi đi.
+function shown(f, depth = 0) {
+  if (norm(f.name) === 'estimation' && ctl('Loại việc')?.value === 'Feature' && !isReq(f)) return false; // Feature chia thành task con, không cần ước lượng
+  const w = f.when, p = w && projFields.find(x => norm(x.name) === norm(w.field));
+  if (!w || !p || depth > 5) return true;
+  if (!shown(p, depth + 1)) return false;
+  const c = ctl(p.name), v = !c ? [] : p.multi ? [...c.selectedOptions].map(o => o.value) : [c.value].filter(Boolean);
+  return v.length ? v.some(x => w.values.includes(x)) : w.orEmpty;
+}
+function refreshVisible() {
+  projFields.forEach((f, i) => {
+    const c = $('#n-fields [data-i="' + i + '"]'), on = shown(f);
+    if (!c) return;
+    c.closest('label').hidden = !on;
+    c.disabled = !on; // đang ẩn thì trình duyệt không bắt buộc nhập
+  });
+  autoDue(); // Estimation vừa ẩn/hiện: Hạn tự tính theo đó
+}
+
 // Gợi ý theo Loại việc / dự án (Bug, GAME)
 function refreshHint() {
+  refreshVisible();
   const tp = ctl('Loại việc'), type = tp ? tp.value : '', lines = [];
   projFields.forEach((f, i) => { // dấu * theo yêu cầu thật của server
     const t = $('#n-fields [data-i="' + i + '"]')?.parentElement?.firstChild;
@@ -658,9 +679,9 @@ async function loadFields() {
     const pid = $('#n-project').value;
     api.projectRequirements(pid).then(map => { if (pid === $('#n-project').value) { reqMap = map && Object.keys(map).length ? map : null; refreshHint(); } }).catch(() => {}); // dò field bắt buộc từ server, chạy nền
     api.projectTemplate($('#n-project').value).then(t => { projTemplate = t || ''; refreshHint(); }).catch(() => {}); // mô tả mẫu như web, tải song song
-    box.replaceChildren(...fields.map((f, i) => fieldEl(f, i)));
-    const tp = ctl('Loại việc');
-    if (tp) tp.onchange = refreshHint;
+    const els = fields.map((f, i) => fieldEl(f, i)), isAuto = (_, i) => AUTO_FIELDS.test(fields[i].name);
+    box.replaceChildren(...els.filter((e, i) => !isAuto(e, i)), ...els.filter(isAuto)); // field hệ thống tự điền xếp cuối
+    for (const n of new Set(['Loại việc', ...fields.filter(f => f.when).map(f => f.when.field)])) { const c = ctl(n); if (c) c.onchange = refreshHint; }
     refreshHint();
     await loadParents();
   } catch (e) { box.textContent = tr('create.fieldsError', clean(e)); }
@@ -714,7 +735,7 @@ refreshRelation();
 function readFields() {
   return projFields.map((f, i) => {
     const c = $('#n-fields [data-i="' + i + '"]');
-    if (!c) return { name: f.name, ft: f.ft, value: null };
+    if (!c || !shown(f)) return { name: f.name, ft: f.ft, value: null };
     let value;
     if (f.multi) value = [...c.selectedOptions].map(o => o.value);
     else if (f.kind === 'date') value = c.value ? Date.parse(c.value + 'T00:00:00Z') : null;
@@ -734,7 +755,7 @@ async function validateNew(fields) {
   let need;
   if (sv) need = sv.fields.filter(n => isChild || norm(n) !== 'estimation'); // đã đồng bộ từ server; task cha để trống Estimation thì hỏi lại khi gửi
   else {
-    need = ['Loại việc', 'Assignee', 'Hạn', ...(isChild && type !== 'Bug' ? ['Estimation'] : [])];
+    need = ['Loại việc', 'Assignee', 'Hạn', ...(isChild && !noEst(type) ? ['Estimation'] : [])];
     if (type === 'Bug') need.push('Mức độ lỗi', 'Môi trường lỗi', 'QA phụ trách');
   }
   for (const note of sv?.notes || []) { // yêu cầu dạng văn bản của workflow: tiêu đề tối thiểu N ký tự, mô tả không để trống
@@ -742,7 +763,7 @@ async function validateNew(fields) {
     if (min && $('#n-summary').value.trim().length < Number(min[1])) errs.push(tr('create.errTitle', min[1]));
     if (/^mô tả/i.test(note) && descEd.isEmpty()) errs.push(tr('create.errDescription'));
   }
-  for (const n of need) if (projFields.some(f => norm(f.name) === norm(n)) && empty(val(n))) errs.push(tr('create.errRequired', I18n.field(n)));
+  for (const n of need) if (projFields.some(f => norm(f.name) === norm(n) && shown(f)) && empty(val(n))) errs.push(tr('create.errRequired', I18n.field(n)));
   const due = val('Hạn');
   if (!empty(due) && !Rules.inWorkTime(due)) errs.push(tr('create.errDueHours', WORK_HOURS_TEXT));
   const est = val('Estimation');
@@ -753,7 +774,7 @@ async function validateNew(fields) {
     else if (m <= 0) errs.push(tr('create.errEstZero'));
   }
   if (projShort() === 'GAME') {
-    for (const n of ['Game', 'Thị trường']) if (projFields.some(f => norm(f.name) === norm(n)) && [].concat(val(n) || []).filter(Boolean).length !== 1) errs.push(tr('create.errGameOne', I18n.field(n)));
+    for (const n of ['Game', 'Thị trường']) if (projFields.some(f => norm(f.name) === norm(n) && shown(f)) && [].concat(val(n) || []).filter(Boolean).length !== 1) errs.push(tr('create.errGameOne', I18n.field(n)));
   }
   const po = $('#n-parent').selectedOptions[0], pk = $('#n-parent').value;
   if (isChild && !pk) errs.push(tr('create.errNoParent'));
@@ -776,7 +797,7 @@ $('#new-form').onsubmit = async e => {
   showErrors('');
   // Task cha được để trống Estimation, nhưng nếu không chia task con thì sẽ thiếu thông tin KI nên hỏi lại
   const est = fields.find(f => norm(f.name) === 'estimation'), type = fields.find(f => norm(f.name) === 'loại việc')?.value, sv = reqMap && reqMap[type];
-  const needEst = sv ? sv.fields.some(n => norm(n) === 'estimation') : type !== 'Bug';
+  const needEst = sv ? sv.fields.some(n => norm(n) === 'estimation') : !noEst(type);
   if (est && !est.value && needEst && !$('#n-ischild').checked && !confirm(tr('create.confirmNoEst'))) { $('#n-msg').textContent = ''; return; }
   $('#n-msg').textContent = tr('create.creating');
   try {

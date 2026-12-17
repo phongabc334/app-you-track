@@ -90,7 +90,7 @@
     if (!ty) miss.push('Loại việc');
     else if (!['task', 'feature', 'user story'].includes(ty)) return [];
     if (t.due == null) miss.push('Hạn');
-    if (t.estMin == null) miss.push('Estimation');
+    if (t.estMin == null && ty !== 'feature') miss.push('Estimation'); // Feature chia thành task con, không cần ước lượng
     return miss;
   }
 

@@ -66,12 +66,29 @@ module.exports = async ({ ev, shot, sleep, logs, send }) => {
   await ev('document.querySelector("#b-people .b-face").click();document.querySelector("#b-people").style.maxWidth="";dispatchEvent(new Event("resize"));document.querySelector("#b-proj").value="API";document.querySelector("#b-proj").dispatchEvent(new Event("change"));1'); await sleep(300);
 
   console.log('Tạo task từ bảng');
-  await ev('document.querySelector("#b-new").click();1'); await until('document.querySelector("#ndlg").open && document.querySelectorAll("#ndlg #n-fields label").length===4 && document.querySelector("#n-project").value==="API"', 'form trong hộp, đúng dự án');
+  await ev('document.querySelector("#b-new").click();1'); await until('document.querySelector("#ndlg").open && document.querySelectorAll("#ndlg #n-fields label").length===10 && document.querySelector("#n-project").value==="API"', 'form trong hộp, đúng dự án');
   await sleep(1200); await pic('board-create');
   await ev('document.querySelector("#nd-close").click();1'); await sleep(100); ok(await ev('!!document.querySelector("#tab-new #new-form")'), true, 'đóng thì form về tab Tạo task');
   await ev('document.querySelector("#b-new").click();1'); await sleep(800);
+  const labels = () => ev('[...document.querySelectorAll("#n-fields > label")].filter(l=>l.offsetParent).map(l=>l.firstChild.nodeValue.replace(" *",""))');
+  const set = (n, v) => ev(`(()=>{const c=ctl(${JSON.stringify(n)});c.value=${JSON.stringify(v)};c.dispatchEvent(new Event('change'));return 1})()`);
+  const base = ['Loại việc', 'Assignee', 'Hạn', 'Estimation', 'Trạng thái'], auto = ['Hạn lúc giao'];
+  ok(await labels(), [...base, ...auto], 'loại Task: ẩn field của Bug, field hệ thống tự điền hiện thẳng ở cuối');
+  await set('Loại việc', 'Bug'); ok(await labels(), [...base, 'Mức độ lỗi', 'Môi trường lỗi', ...auto], 'loại Bug: hiện thêm Mức độ lỗi, Môi trường lỗi');
+  await pic('create-bug');
+  await set('Mức độ lỗi', 'Cao');
+  await set('Trạng thái', 'In Progress'); ok((await labels()).includes('Ngoài kế hoạch'), true, 'đổi Trạng thái cũng hiện field theo điều kiện'); await set('Trạng thái', 'New');
+  const due = () => ev('ctl("Hạn").value'), plain = await due();
+  await ev('(c=>{c.value="5h";c.dispatchEvent(new Event("input"));return 1})(ctl("Estimation"))'); const byEst = await due();
+  await set('Loại việc', 'Feature'); ok(await labels(), [...base.filter(n => n !== 'Estimation'), ...auto], 'loại Feature: không có Estimation');
+  ok([byEst !== plain, await due(), await ev('readFields().find(f=>f.name==="Estimation").value')], [true, plain, null], 'Feature: Estimation đã gõ không được gửi, Hạn trở về mặc định');
+  await set('Loại việc', 'Task'); ok([await labels(), await due()], [[...base, ...auto], byEst], 'về Task thì Estimation hiện lại');
+  await ev('(c=>{c.value="";c.dispatchEvent(new Event("input"));return 1})(ctl("Estimation"))');
+  await ev('document.querySelector("#n-fields").lastElementChild.scrollIntoView({block:"end"});1'); await pic('create-task');
   await ev('document.querySelector("#n-summary").value="Task tạo từ bảng công việc";document.querySelector("#new-form .primary").click();1');
   await until('!document.querySelector("#ndlg").open && !!document.querySelector(".b-col[aria-label=New] [data-key=API-10]")', 'task mới lên bảng'); console.log('  ✓ task mới hiện ở cột New');
+  const sent = await (await fetch('http://127.0.0.1:5181/api/last-create', { headers: { authorization: 'Bearer test-token' } })).json();
+  ok(sent.customFields.map(f => f.name).sort(), ['Assignee', 'Hạn', 'Loại việc', 'Trạng thái'], 'field đang ẩn (Mức độ lỗi đã chọn lúc là Bug) không bị gửi đi');
   await ev('document.querySelector("#b-proj").value="";document.querySelector("#b-proj").dispatchEvent(new Event("change"));1');
 
   console.log('Lịch sử trong chi tiết');

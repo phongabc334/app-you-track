@@ -44,6 +44,9 @@ assert.deepStrictEqual(R.missingKI(t({ key: 'A-5', due: null, estMin: null })), 
 assert.deepStrictEqual(R.missingKI(t({ key: 'A-6', type: '', due: 1, estMin: 60 })), ['Loại việc']);
 assert.deepStrictEqual(R.missingKI(t({ key: 'A-7', type: 'Feature', due: 1, estMin: null, hasChildren: true })), [], 'việc cha không tính KI');
 assert.deepStrictEqual(R.missingKI(t({ key: 'A-8', type: 'Bug', due: null, estMin: null })), [], 'Bug không tính KI');
+assert.deepStrictEqual(R.missingKI(t({ key: 'A-9', type: 'Feature', due: 1, estMin: null })), [], 'Feature không cần Estimation');
+assert.deepStrictEqual(R.missingKI(t({ key: 'A-10', type: 'Feature', due: null, estMin: null })), ['Hạn'], 'Feature vẫn cần Hạn');
+assert.deepStrictEqual(R.missingKI(t({ key: 'A-11', type: 'User Story', due: 1, estMin: null })), ['Estimation'], 'User Story vẫn cần Estimation');
 // kiểm tra kế tiếp
 assert.strictEqual(R.nextCheck(cfg, at(2026, 12, 14, 10, 0)), at(2026, 12, 14, 14, 0));
 assert.strictEqual(R.nextCheck(cfg, at(2026, 12, 18, 15, 0)), at(2026, 12, 21, 9, 0));

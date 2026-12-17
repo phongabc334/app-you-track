@@ -305,7 +305,7 @@ class YouTrack {
   // Các custom field của dự án (giống form tạo task trên web): kiểu, danh sách giá trị, mặc định, bắt buộc hay không.
   // Ưu tiên API quản trị dự án; nếu tài khoản không có quyền (trả về rỗng) thì suy ra từ một task mẫu của dự án.
   async projectFields(projectId) {
-    const PCF = 'canBeEmpty,defaultValues(name,login),field(name,fieldType(id)),bundle(values(name),aggregatedUsers(login,fullName))';
+    const PCF = 'condition(showForNullValue,field(field(name)),values(name)),canBeEmpty,defaultValues(name,login),field(name,fieldType(id)),bundle(values(name),aggregatedUsers(login,fullName))';
     let list = await this.req(`/admin/projects/${projectId}/customFields`, { query: { fields: 'ordinal,' + PCF, $top: 100 } }).catch(() => []);
     list = list.sort((a, b) => (a.ordinal ?? 0) - (b.ordinal ?? 0));
     if (!list.length) {
@@ -337,7 +337,9 @@ class YouTrack {
         ? (f.bundle?.aggregatedUsers || []).map(u => ({ value: u.login, label: `${u.fullName} (${u.login})` }))
         : (f.bundle?.values || []).map(v => ({ value: v.name, label: v.name }));
       const defaults = (f.defaultValues || []).map(v => v.login || v.name).filter(Boolean);
-      out.push({ name: f.field.name, ft, kind, multi, required: f.canBeEmpty === false, options, defaults });
+      // Điều kiện hiện field do quản trị dự án đặt (vd. Mức độ lỗi chỉ khi Loại việc = Bug), giống form trên web
+      const c = f.condition, when = c?.field?.field?.name ? { field: c.field.field.name, values: (c.values || []).map(v => v.name), orEmpty: !!c.showForNullValue } : null;
+      out.push({ name: f.field.name, ft, kind, multi, required: f.canBeEmpty === false, options, defaults, when });
     }
     return out;
   }

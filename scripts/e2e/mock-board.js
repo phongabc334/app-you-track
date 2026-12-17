@@ -42,8 +42,10 @@ const AGILES = [
   { id: 'b1', name: 'Kỹ thuật - Sprint', status: { valid: true }, projects: [{ shortName: 'WEB' }, { shortName: 'APP' }], columnSettings: { ...state, columns: [col(1, false, 'In Progress', 'Reopened'), col(0, false, 'New'), col(3, false, 'Testing'), col(4, false, 'On Hold'), col(5, true, 'Done', 'Closed', 'Cancelled'), col(2, false, 'Fixed - Chưa build', 'Fixed - Đã build')] } },
   { id: 'b2', name: 'Bảng hỏng', status: { valid: false }, projects: [{ shortName: 'WEB' }], columnSettings: { ...state, columns: [col(0, false, 'To do')] } },
 ];
-const FIELDS = [['Loại việc', 'enum[1]', ['Feature', 'Task', 'Bug']], ['Assignee', 'user[1]', []], ['Hạn', 'date and time', null], ['Estimation', 'period', null]]
-  .map(([name, id, v], ordinal) => ({ ordinal, canBeEmpty: name !== 'Loại việc', defaultValues: name === 'Loại việc' ? [{ name: 'Task' }] : [], field: { name, fieldType: { id } }, bundle: v && (id === 'user[1]' ? { aggregatedUsers: Object.entries(U).map(([login, fullName]) => ({ login, fullName })) } : { values: v.map(name => ({ name })) }) }));
+const FIELDS = [['Loại việc', 'enum[1]', ['Feature', 'Task', 'Bug']], ['Assignee', 'user[1]', []], ['Hạn', 'date and time', null], ['Estimation', 'period', null],
+  ['Trạng thái', 'state[1]', FULL], ['Ngoài kế hoạch', 'enum[1]', ['Có'], ['Trạng thái', FULL.slice(1)]], ['Mức độ lỗi', 'enum[1]', ['Cao', 'Thấp'], ['Loại việc', ['Bug']]], ['Môi trường lỗi', 'enum[1]', ['Kiểm thử'], ['Loại việc', ['Bug']]],
+  ['Hạn lúc giao', 'date and time', null], ['Hoàn thành lúc', 'date and time', null, ['Trạng thái', DONE]]]
+  .map(([name, id, v, when], ordinal) => ({ condition: when && { showForNullValue: false, field: { field: { name: when[0] } }, values: when[1].map(name => ({ name })) }, ordinal, canBeEmpty: name !== 'Loại việc', defaultValues: name === 'Loại việc' ? [{ name: 'Task' }] : name === 'Trạng thái' ? [{ name: 'New' }] : [], field: { name, fieldType: { id } }, bundle: v && (id === 'user[1]' ? { aggregatedUsers: Object.entries(U).map(([login, fullName]) => ({ login, fullName })) } : { values: v.map(name => ({ name })) }) }));
 // Lịch sử của WEB-2, có cả field hệ thống tự điền; kéo thẻ trên bảng thì ghi thêm. WEB-4: đọc lịch sử bị lỗi.
 const by = l => ({ login: l, fullName: U[l] });
 const act = (n, at, who, category, field, type, removed, added) => ({ n, timestamp: at, author: by(who), category: { id: category + 'Category' }, field: { presentation: field, customField: type && { fieldType: { id: type } } }, removed, added });
@@ -64,6 +66,7 @@ const COMMENTS = { 2: [
   say('c2', 'chi', now - 60e3 * 9, 'Đổi hạn lần 1 từ 17h30 ngày 16/12 sang 17h30 ngày 17/12. Nếu lý do khách quan, PM hoặc Trưởng nhóm tích **Trễ do khách quan**.'),
   say('c3', 'chi', now - 60e3 * 8, 'Lý do dời hạn: lỗi bên đối tác', { updated: now - 60e3 * 2, reactions: [{ id: 'r1', reaction: '👍', author: by('demo') }] }),
 ] };
+let lastCreate = null; // nội dung lần tạo task gần nhất, để kiểm tra field nào được gửi
 http.createServer((q, r) => {
   let b = ''; q.on('data', d => b += d); q.on('end', () => {
     const u = new URL(q.url, 'http://x'), p = u.pathname, query = u.searchParams.get('query') || '';
@@ -72,6 +75,7 @@ http.createServer((q, r) => {
     console.log(q.method, p, query, q.method === 'POST' ? b.slice(0, 200) : '');
     if (p === '/api/users/me') return send({ id: '1-1', login: 'demo', fullName: U.demo });
     if (p === '/api/users/me/drafts') return send({ id: 'draft', description: '**Mục tiêu:**\n**Việc cần làm:**' });
+    if (p === '/api/last-create') return send(lastCreate);
     if (p === '/api/agiles') return send(AGILES);
     if (p === '/api/admin/projects') return send([...Object.keys(P).map(k => ({ id: k, shortName: k, name: P[k], archived: false })), { id: 'EMP', shortName: 'EMP', name: 'Dự án chưa có việc', archived: false }, { id: 'OLD', shortName: 'OLD', name: 'Dự án đã lưu trữ', archived: true }]);
     if (/^\/api\/admin\/projects\/\w+\/customFields$/.test(p)) return send(FIELDS);
@@ -86,6 +90,7 @@ http.createServer((q, r) => {
     if (p === '/api/issues' && q.method === 'POST') {
       const j = JSON.parse(b);
       if (!j.summary || u.searchParams.get('draftId')) return send({ error: 'Assertion failed', error_description: 'Chưa tạo được việc' }, 400);
+      lastCreate = j;
       const i = mk(db.length + 1, j.project.id + '-' + (db.length + 1), j.summary, 'Task', 'demo', 'New', noon + 24 * H, 60); db.push(i); i.description = j.description;
       return send(ref(i));
     }
