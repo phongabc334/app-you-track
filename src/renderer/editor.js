@@ -61,7 +61,14 @@ const Ed = (() => {
     if (c.nodeType === 3) return c.nodeValue.replace(/ /g, ' ');
     if (c.nodeType !== 1) return '';
     const t = c.tagName.toLowerCase(), inner = () => [...c.childNodes].map(nodeInline).join('');
-    const wrap = mark => { const x = inner(); return x.trim() ? mark + x + mark : x; };
+    // Dấu cách ở mép phải nằm NGOÀI cặp dấu: YouTrack không nhận "**Mục tiêu: **abc" là chữ đậm. Tương tự, dấu đóng đứng sau
+    // dấu câu mà dính liền chữ ("**Mục tiêu:**abc") cũng không được nhận, nên chèn thêm một dấu cách.
+    const wrap = mark => {
+      const [, pre, x, post] = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner());
+      if (!x) return pre + post;
+      const glued = !post && /[^\p{L}\p{N}\s]$/u.test(x) && /^[\p{L}\p{N}]/u.test(c.nextSibling?.textContent || '');
+      return pre + mark + x + mark + (glued ? ' ' : post);
+    };
     switch (t) {
       case 'strong': case 'b': return wrap('**');
       case 'em': case 'i': return wrap('*');

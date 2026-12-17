@@ -27,7 +27,7 @@ async function main() {
   const shot = async name => { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(name, Buffer.from(r.result.data, 'base64')); };
   await send('Runtime.enable');
   const script = require(process.argv[2]);
-  await script({ ev, shot, sleep, logs });
+  await script({ ev, shot, sleep, logs, send });
   console.log('LOGS', logs);
   ws.close(); process.exit(0);
 }

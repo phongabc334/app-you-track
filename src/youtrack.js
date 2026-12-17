@@ -4,6 +4,9 @@ const ISSUE_FIELDS =
   'customFields($type,name,value($type,name,login,fullName,presentation,minutes)),' +
   'comments(created,author(login)),links(direction,linkType(name),issues(id,idReadable))';
 
+// Bảng: bỏ comment cho nhẹ, thêm resolved của task con để đếm "1/3 task con"
+const BOARD_FIELDS = ISSUE_FIELDS.replace('comments(created,author(login)),', '').replace('issues(id,idReadable)', 'issues(id,idReadable,resolved)');
+
 const log = require('./logger');
 const { tr } = require('./i18n');
 let reqSeq = 0;
@@ -182,6 +185,57 @@ class YouTrack {
   async queryTasks(query) {
     const items = await this.req('/issues', { query: { query, fields: ISSUE_FIELDS, $top: 200 } });
     return items.map(i => this.normalize(i));
+  }
+
+  // Các bảng Agile dùng được: cột dựa trên field trạng thái và cấu hình còn hợp lệ
+  async boards() {
+    const list = await this.req('/agiles', {
+      query: { fields: 'id,name,status(valid),projects(shortName),columnSettings(field(name,fieldType(id)),columns(ordinal,isResolved,fieldValues(name)))', $top: 100 },
+    });
+    return list
+      .filter(b => b.status?.valid !== false && /^state/.test(b.columnSettings?.field?.fieldType?.id || 'state') && b.columnSettings?.columns?.length)
+      .map(b => ({
+        id: b.id, name: b.name, projects: (b.projects || []).map(p => p.shortName),
+        columns: [...b.columnSettings.columns].sort((x, y) => x.ordinal - y.ordinal)
+          .map(c => ({ states: (c.fieldValues || []).map(v => v.name), resolved: !!c.isResolved })).filter(c => c.states.length),
+      }));
+  }
+
+  // Lịch sử thay đổi của task (YouTrack tự ghi), cũ trước mới sau; tối đa 200 dòng gần nhất
+  async history(id) {
+    const value = 'id,name,fullName,login,presentation,minutes,idReadable,summary';
+    const list = await this.req(`/issues/${encodeURIComponent(id)}/activities`, {
+      query: {
+        categories: 'IssueCreatedCategory,CustomFieldCategory,SummaryCategory,DescriptionCategory,AttachmentsCategory,LinksCategory,ProjectCategory',
+        reverse: true, $top: 200,
+        fields: `id,timestamp,author(login,fullName),category(id),field(presentation,name,customField(fieldType(id))),added(${value}),removed(${value})`,
+      },
+    });
+    return list.map(a => ({
+      at: a.timestamp, author: a.author?.fullName || a.author?.login || '?', kind: (a.category?.id || '').replace(/Category$/, ''),
+      field: a.field?.presentation || a.field?.name || '', type: a.field?.customField?.fieldType?.id || '', added: a.added, removed: a.removed,
+    })).sort((x, y) => x.at - y.at);
+  }
+
+  // Task cho bảng: mọi việc đang mở + việc xong trong `days` ngày qua, của các dự án đã chọn (rỗng = mọi dự án xem được)
+  async boardTasks(projects = [], days = 7) {
+    const PAGE = 200, MAX = 1000, scope = projects.length ? 'project: ' + projects.map(p => `{${p}}`).join(', ') + ' ' : '';
+    const all = async query => {
+      const out = [];
+      for (let skip = 0; skip < MAX; skip += PAGE) {
+        const page = await this.req('/issues', { query: { query: scope + query, fields: BOARD_FIELDS, $top: PAGE, $skip: skip } });
+        out.push(...page);
+        if (page.length < PAGE) break;
+      }
+      return out;
+    };
+    const since = Date.now() - days * 864e5;
+    const [open, done] = await Promise.all([all('#Unresolved'), all(`#Resolved updated: {minus ${days}d} .. *`)]);
+    const seen = new Set();
+    return [...open, ...done.filter(i => i.resolved >= since)].filter(i => !seen.has(i.id) && seen.add(i.id)).map(i => {
+      const kids = (i.links || []).filter(l => l.direction === 'OUTWARD' && /subtask|parent/i.test(l.linkType?.name || '')).flatMap(l => l.issues || []);
+      return { ...this.normalize(i), kids: kids.length, kidsDone: kids.filter(k => k.resolved).length };
+    });
   }
 
   myTasks() {

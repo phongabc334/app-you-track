@@ -356,6 +356,8 @@ ipcMain.handle('settings:test', async (_e, input) => {
 ipcMain.handle('tasks:get', () => cache);
 ipcMain.handle('tasks:refresh', () => refresh({ silent: true }));
 ipcMain.handle('tasks:query', (_e, q) => client().queryTasks(q));
+ipcMain.handle('board:list', () => client().boards());
+ipcMain.handle('board:tasks', (_e, projects) => client().boardTasks(projects));
 ipcMain.handle('tasks:done', async (_e, id) => { await client().complete(id, cfg.doneState); return refresh({ silent: true, touched: id }); });
 ipcMain.handle('tasks:setDue', async (_e, id, date) => { await client().setDue(id, date); return refresh({ silent: true, touched: id }); });
 const projStatesCache = new Map(); // dự án -> danh sách trạng thái hợp lệ
@@ -391,6 +393,7 @@ ipcMain.handle('log:clear', () => { log.clear(); return true; });
 ipcMain.on('log:client', (_e, level, msg) => (level === 'error' ? log.error : log.info)('ui', String(msg).slice(0, 2000)));
 ipcMain.handle('file:image', (_e, url) => client().fetchFile(url));
 ipcMain.handle('tasks:detail', (_e, id) => client().detail(id));
+ipcMain.handle('tasks:history', (_e, id) => client().history(id));
 ipcMain.handle('tasks:comment', (_e, id, text) => client().addComment(id, text));
 ipcMain.handle('comment:update', (_e, id, cid, text) => client().updateComment(id, cid, text));
 ipcMain.handle('comment:delete', (_e, id, cid) => client().deleteComment(id, cid));

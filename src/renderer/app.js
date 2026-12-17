@@ -217,30 +217,49 @@ async function openDetail(t, { push = false } = {}) {
   $('#d-title').textContent = `${t.key} — ${t.summary}`;
   $('#d-meta').replaceChildren(el('small', '', tr('common.loading')));
   $('#d-desc').textContent = '';
-  $('#d-comments').replaceChildren();
+  shownId = null;
+  for (const id of ['#d-comments', '#d-history', '#d-cm-count', '#d-hs-count']) $(id).replaceChildren();
   $('#d-links').replaceChildren();
   $('#d-msg').textContent = '';
   commentEd ||= Ed.createEditor($('#d-comment-box'), { placeholder: tr('detail.commentPlaceholder'), onSubmit: () => $('#d-comment-form').requestSubmit() });
+  $('#d-comment-box .ed-bar').append($('#d-send')); // nút gửi nằm cùng hàng với thanh định dạng
   commentEd.clear();
   if (!$('#detail').open) $('#detail').showModal();
   $('#detail').scrollTop = 0;
   if (!meLogin) meLogin = (await api.getMe().catch(() => null))?.login;
   await loadDetail();
 }
-function commentCard(c) {
+// ---- Comment dạng hội thoại: của mình bên phải, người khác bên trái; gộp tin liền nhau, chia theo ngày ----
+const FACES = ['#1d4ed8', '#0f766e', '#a21caf', '#b45309', '#be123c', '#4338ca', '#15803d', '#0e7490'];
+const colorOf = login => FACES[[...login].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % FACES.length]; // mỗi người một màu cố định
+const dayOf = ms => new Date(ms).toDateString();
+const dayLabel = ms => (dayOf(ms) === dayOf(Date.now()) ? tr('board.today') : dayOf(ms) === dayOf(Date.now() - 864e5) ? tr('detail.yesterday') : fmtDateTime(ms).slice(0, -6));
+function conversation(list) {
+  return list.flatMap((c, i) => {
+    const p = list[i - 1], sameDay = p && dayOf(p.created) === dayOf(c.created);
+    const follow = sameDay && p.author?.login === c.author?.login && c.created - p.created < 5 * 60e3;
+    return [...(sameDay ? [] : [el('div', 'cm-day', dayLabel(c.created))]), commentCard(c, follow)];
+  });
+}
+function commentCard(c, follow) {
   const mine = meLogin && c.author?.login === meLogin;
   const name = c.author?.fullName || c.author?.login || '?';
-  const box = el('div', 'cm');
-  box.append(el('div', 'av', initials(name)));
+  const box = el('div', 'cm' + (mine ? ' mine' : '') + (follow ? ' follow' : ''));
+  const av = el('div', 'av', initials(name));
+  av.style.background = colorOf(c.author?.login || name);
+  av.title = name;
+  if (!mine) box.append(av);
   const main = el('div', 'cm-main');
   const head = el('div', 'cm-head');
-  head.append(el('b', '', name), el('small', '', ' ' + tr('detail.commented', Ed.relTime(c.created)) + (c.updated && c.updated - c.created > 2000 ? ' ' + tr('detail.edited') : '')));
-  head.lastChild.title = new Date(c.created).toLocaleString(I18n.locale());
+  const edited = c.updated && c.updated - c.created > 2000;
+  if (!mine) head.append(el('b', '', name));
+  head.append(el('small', '', fmtDateTime(c.created).slice(-5)));
   const acts = el('span', 'cm-acts');
   const mk = (txt, title, fn) => { const b = el('button', 'icon', txt); b.type = 'button'; b.title = title; b.onclick = fn; acts.append(b); return b; };
   const act = async fn => { try { await fn(); await loadDetail(); } catch (err) { $('#d-msg').textContent = tr('common.error', clean(err)); } };
   mk('😀', tr('detail.addReaction'), ev => Ed.pickEmoji(ev.currentTarget, em => act(() => api.addReaction(detailId, c.id, em))));
-  const body = el('div', 'md');
+  const row = el('div', 'cm-row'), body = el('div', 'md');
+  body.title = fmtDateTime(c.created);
   Ed.renderInto(body, c.text);
   if (mine) {
     mk('✏️', tr('detail.editComment'), () => {
@@ -260,8 +279,9 @@ function commentCard(c) {
     });
     mk('🗑', tr('detail.deleteComment'), () => confirm(tr('detail.confirmDeleteComment')) && act(() => api.deleteComment(detailId, c.id)));
   }
-  head.append(acts);
-  main.append(head, body);
+  row.append(body, acts);
+  main.append(head, row);
+  if (edited) main.append(el('small', 'cm-edited', tr('detail.edited')));
   // reaction: gom theo emoji
   const groups = new Map();
   for (const r of c.reactions || []) {
@@ -309,9 +329,69 @@ function renderMeta(d) {
   }
   box.replaceChildren(...cells);
 }
-async function loadDetail() {
+// ---- Comment (trái) và lịch sử thay đổi do YouTrack tự ghi (phải) ----
+const AUTO_FIELDS = /^(hoàn thành lúc|tình trạng hạn|hạn lúc giao|số lần mở lại|số lần dời hạn)$/i; // hệ thống tự điền theo thay đổi khác, hiện ra chỉ thêm nhiễu
+let shownId = null; // task đang hiện trong khung: mở task mới thì cuộn xuống dòng mới nhất
+const histList = v => (v == null || v === '' ? [] : Array.isArray(v) ? v : [v]);
+function histText(h, v) {
+  if (h.type.startsWith('period')) { // server có thể trả số phút hoặc chuỗi ISO "PT3H30M"
+    if (typeof v === 'number') return fmtEst(v);
+    const iso = typeof v === 'string' && /^PT(?:(\d+)H)?(?:(\d+)M)?$/.exec(v);
+    if (iso) return fmtEst(Number(iso[1] || 0) * 60 + Number(iso[2] || 0));
+  }
+  return v?.idReadable || fieldText({ name: h.field, value: v, projectCustomField: { field: { fieldType: { id: h.type } } } }) || '?';
+}
+function historyRow(h) {
+  const row = el('div', 'hs'), from = histList(h.removed), to = histList(h.added);
+  const isState = /^state/.test(h.type) || /^(trạng thái|state)$/i.test(h.field);
+  const val = v => { const s = el('span', 'hs-v', histText(h, v)); if (isState) s.dataset.tone = stateTone(v?.name); return s; };
+  const vals = l => (l.length ? l.map(val) : [el('span', 'hs-v none', tr('detail.histEmpty'))]);
+  row.append(el('b', '', h.author));
+  if (h.kind === 'IssueCreated') row.append(tr('detail.histCreated'));
+  else if (h.kind === 'Description') row.append(tr('detail.histDescription'));
+  else if (h.kind === 'Attachments' || h.kind === 'Links') {
+    const what = h.kind === 'Links' ? h.field : tr('detail.histFile');
+    if (to.length) row.append(tr('detail.histAdded', what), ...to.map(val));
+    if (from.length) row.append(tr('detail.histRemoved', what), ...from.map(val));
+  } else {
+    const what = h.kind === 'Summary' ? tr('create.title') : h.kind === 'Project' ? tr('create.project') : I18n.field(h.field);
+    row.append(tr('detail.histChanged', what), ...vals(from), '→', ...vals(to));
+  }
+  const time = el('time', '', fmtDateTime(h.at));
+  time.title = Ed.relTime(h.at);
+  row.append(time);
+  return row;
+}
+// Thay nội dung khung cuộn: mới nhất nằm dưới cùng; đang xem ở giữa thì giữ nguyên chỗ
+const atEnd = new Map(); // khung -> đang ở cuối?
+function fillFeed(box, rows, toEnd) {
+  const top = box.scrollTop, end = toEnd || atEnd.get(box);
+  box.replaceChildren(...rows);
+  box.scrollTop = end ? box.scrollHeight : top;
+  atEnd.set(box, end);
+}
+for (const box of [$('#d-comments'), $('#d-history')]) { // ô viết cao lên hoặc ảnh tải xong: vẫn giữ ở dòng cuối
+  const stick = () => { if (atEnd.get(box)) box.scrollTop = box.scrollHeight; };
+  atEnd.set(box, true);
+  box.addEventListener('scroll', () => atEnd.set(box, box.scrollHeight - box.scrollTop - box.clientHeight < 20));
+  box.addEventListener('load', stick, true);
+  new ResizeObserver(stick).observe(box);
+}
+function renderComments(list, toEnd) {
+  $('#d-cm-count').textContent = list.length;
+  fillFeed($('#d-comments'), list.length ? conversation(list) : [el('div', 'cm-none', tr('detail.noComments'))], toEnd);
+}
+function renderHistory(list, error, toEnd) {
+  $('#d-hs-count').textContent = list.length;
+  fillFeed($('#d-history'), error ? [el('small', '', error)] : list.length ? list.map(historyRow) : [el('small', '', tr('detail.noHistory'))], toEnd);
+}
+
+async function loadDetail(toEnd = false) {
+  const id = detailId;
   try {
-    const d = await api.taskDetail(detailId);
+    const hist = api.taskHistory(id).then(list => ({ list }), e => ({ list: [], error: tr('detail.histError', clean(e)) })); // lỗi lịch sử không được làm hỏng phần comment
+    const d = await api.taskDetail(id);
+    if (id !== detailId) return; // đã mở task khác
     renderMeta(d);
     const lk = $('#d-links');
     lk.replaceChildren();
@@ -330,18 +410,25 @@ async function loadDetail() {
     }
     detailFiles = [...(d.attachments || []), ...(d.comments || []).flatMap(c => c.attachments || [])];
     if (d.description) Ed.renderInto($('#d-desc'), d.description); else $('#d-desc').innerHTML = '<p class="muted">' + tr('detail.noDescription') + '</p>';
-    $('#d-comments').replaceChildren(...(d.comments || []).filter(c => !c.deleted).sort((a, b) => a.created - b.created).map(commentCard));
-    if (!(d.comments || []).some(c => !c.deleted)) $('#d-comments').textContent = tr('detail.noComments');
+    const first = shownId !== id;
+    shownId = id;
+    renderComments((d.comments || []).filter(c => !c.deleted).sort((a, b) => a.created - b.created), first || toEnd);
+    const h = await hist;
+    if (id === detailId) renderHistory(h.list.filter(x => !AUTO_FIELDS.test(x.field)), h.error, first);
   } catch (e) { $('#d-meta').replaceChildren(el('small', '', tr('common.error', clean(e)))); }
 }
 $('#d-close').onclick = () => $('#detail').close();
 $('#d-back').onclick = () => { const prev = detailStack.pop(); if (prev) openDetail(prev); };
-$('#d-comment-cancel').onclick = () => commentEd?.clear();
 $('#d-comment-form').onsubmit = async e => {
   e.preventDefault();
   if (!commentEd || commentEd.isEmpty()) { $('#d-msg').textContent = tr('detail.commentRequired'); return; }
-  try { await api.addComment(detailId, commentEd.getMarkdown()); commentEd.clear(); $('#d-msg').textContent = tr('detail.commentSent'); await loadDetail(); }
+  const send = $('#d-send');
+  if (send.disabled) return; // đang gửi: bấm liên tiếp không tạo comment trùng
+  send.disabled = true;
+  $('#d-msg').textContent = '';
+  try { await api.addComment(detailId, commentEd.getMarkdown()); commentEd.clear(); await loadDetail(true); }
   catch (err) { $('#d-msg').textContent = tr('common.error', clean(err)); }
+  finally { send.disabled = false; }
 };
 // Link trong nội dung (mô tả/comment) mở bằng trình duyệt ngoài, không điều hướng cửa sổ app
 document.addEventListener('click', e => {
@@ -349,10 +436,23 @@ document.addEventListener('click', e => {
   if (a && a.closest('.ed-vis') && !(e.ctrlKey || e.metaKey)) return; // trong ô soạn thảo: giữ Ctrl để mở link
   if (a) { e.preventDefault(); api.openUrl(a.getAttribute('href')); }
 });
+// ---------- Khoá màn dưới khi có hộp thoại ----------
+// Dialog đã chặn bấm vào màn dưới nhưng trang vẫn cuộn được: khoá cuộn cho tới khi đóng hết hộp thoại.
+{
+  const root = document.documentElement;
+  const lock = () => {
+    const open = !!$('dialog[open]');
+    if (open === (root.style.overflow === 'hidden')) return;
+    root.style.scrollbarGutter = open && innerWidth > root.clientWidth ? 'stable' : ''; // giữ chỗ thanh cuộn để trang không giật ngang
+    root.style.overflow = open ? 'hidden' : '';
+  };
+  const watch = new MutationObserver(lock);
+  $$('dialog').forEach(d => watch.observe(d, { attributes: true, attributeFilter: ['open'] }));
+}
 // ---------- Tabs, bộ lọc, tìm kiếm ----------
 $$('header nav button').forEach(b => b.onclick = () => {
   $$('header nav button').forEach(x => x.classList.toggle('active', x === b));
-  for (const s of ['tasks', 'new', 'projects', 'notifs', 'settings']) $('#tab-' + s).hidden = s !== b.dataset.tab;
+  for (const s of ['tasks', 'new', 'board', 'projects', 'notifs', 'settings']) $('#tab-' + s).hidden = s !== b.dataset.tab;
   if (b.dataset.tab === 'new') loadProjects();
   if (b.dataset.tab === 'projects') loadProjectsTab();
 });
@@ -690,6 +790,7 @@ $('#new-form').onsubmit = async e => {
     await loadFields(); // đồng thời nạp lại danh sách việc cha (có thể vừa tạo việc cha mới)
     $('#n-msg').textContent = tr('create.created');
     render();
+    document.dispatchEvent(new Event('task:created')); // tab Bảng đóng hộp tạo task và tải lại
   } catch (err) { $('#n-msg').textContent = ''; showErrors(tr('common.error', clean(err))); }
 };
 
@@ -780,15 +881,17 @@ api.onTasks(async d => { data = d; await loadView(); render(); }); // loadView b
 window.addEventListener('focus', () => api.refresh()); // mở lại cửa sổ từ khay/thông báo thì lấy dữ liệu mới ngay
 setInterval(render, 60e3); // cập nhật nhãn quá hạn theo thời gian
 (async () => {
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true })); // đợi board.js, notifs.js gắn xong sự kiện
   settings = await api.getSettings();
   Theme.apply(settings.ui);
   fillSettings();
   paintUi();
   renderSources();
+  if (!settings.hasToken) $('header nav button[data-tab=settings]').click();
+  else if (!$('#tab-board').hidden) $('header nav button[data-tab=board]').click(); // mở app vào Dashboard; đã sang tab khác (đổi ngôn ngữ, bấm thông báo) thì giữ nguyên
   data = await api.getTasks();
   render();
-  if (!settings.hasToken) $$('header nav button')[2].click();
-  else api.listStates().then(s => { states = s; render(); });
+  if (settings.hasToken) api.listStates().then(s => { states = s; render(); });
 })();
 
 // ---------- Log ----------

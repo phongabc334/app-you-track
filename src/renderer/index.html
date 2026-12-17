@@ -11,7 +11,8 @@
   <header>
     <h1>YouTrack Desktop</h1>
     <nav>
-      <button data-tab="tasks" class="active" data-i18n="nav.tasks"></button>
+      <button data-tab="board" class="active" data-i18n="nav.board"></button>
+      <button data-tab="tasks" data-i18n="nav.tasks"></button>
       <button data-tab="new" data-i18n="nav.newTask"></button>
       <button data-tab="projects" data-i18n="nav.projects"></button>
       <button data-tab="notifs"><span data-i18n="nav.notifs"></span><b id="nt-badge" hidden></b></button>
@@ -26,7 +27,7 @@
   <div id="banner" hidden></div>
 
   <main>
-    <section id="tab-tasks">
+    <section id="tab-tasks" hidden>
       <div class="toolbar">
         <select id="source"></select>
         <button id="q-add" data-i18n-title="list.filterAddTitle" data-i18n="list.filterAdd"></button>
@@ -66,6 +67,21 @@
         <div id="n-errors" class="hint err" hidden></div>
         <div class="actions"><button class="primary" data-i18n="nav.newTask"></button><span id="n-msg"></span></div>
       </form>
+    </section>
+
+    <section id="tab-board">
+      <div class="toolbar">
+        <button id="b-mine" aria-pressed="false"><span data-i18n="board.mine"></span> <b id="b-c-mine">0</b></button>
+        <button id="b-over" aria-pressed="false"><span data-i18n="list.overdue"></span> <b id="b-c-over">0</b></button>
+        <select id="b-board" data-i18n-title="board.pickBoard" hidden></select>
+        <select id="b-proj" data-i18n-title="board.filterProject"></select>
+        <input id="b-search" data-i18n-placeholder="list.search">
+        <div id="b-people"></div>
+        <button id="b-new" class="primary" data-i18n="board.newTask"></button>
+      </div>
+      <div id="b-msg" class="hint err" role="alert" hidden></div>
+      <p id="b-info"></p>
+      <div id="b-cols"></div>
     </section>
 
     <section id="tab-projects" hidden>
@@ -229,15 +245,23 @@
   <!-- Chi tiết task -->
   <dialog id="detail">
     <div class="dhead"><button id="d-back" hidden></button><h2 id="d-title"></h2><button id="d-child" data-i18n="detail.addChild" data-i18n-title="detail.addChildTitle"></button><button id="d-web" data-i18n-title="detail.openWeb">↗ Web</button><button id="d-close">✕</button></div>
-    <div id="d-meta" class="dgrid"></div>
-    <div id="d-links"></div>
-    <div id="d-desc" class="md"></div>
-    <h4>Comment</h4>
-    <div id="d-comments"></div>
-    <form id="d-comment-form">
-      <div id="d-comment-box"></div>
-      <div class="actions"><button class="primary">Add comment</button><button type="button" id="d-comment-cancel" data-i18n="common.cancel"></button><small data-i18n="detail.sendHint"></small></div>
-    </form>
+    <div class="d-split">
+      <section>
+        <div id="d-links"></div>
+        <div id="d-desc" class="md"></div>
+        <h4>Comment <b id="d-cm-count"></b></h4>
+        <div id="d-comments"></div>
+        <form id="d-comment-form">
+          <div id="d-comment-box"></div>
+          <button id="d-send" class="primary" data-i18n="detail.send" data-i18n-title="detail.sendHint"></button>
+        </form>
+      </section>
+      <section>
+        <div id="d-meta" class="dgrid"></div>
+        <h4><span data-i18n="detail.history"></span> <b id="d-hs-count"></b></h4>
+        <div id="d-history"></div>
+      </section>
+    </div>
     <span id="d-msg"></span>
   </dialog>
 
@@ -272,6 +296,15 @@
       <div class="actions"><button class="primary" data-i18n="proj.create"></button><button type="button" id="pn-cancel" data-i18n="common.cancel"></button></div>
     </form>
   </dialog>
+  <div id="b-more-people" popover></div>
+  <dialog id="bdlg">
+    <h3 id="bd-title"></h3>
+    <div id="bd-list"></div>
+    <button type="button" id="bd-cancel" data-i18n="common.cancel"></button>
+  </dialog>
+  <dialog id="ndlg">
+    <div class="dhead"><h2 data-i18n="nav.newTask"></h2><button type="button" id="nd-close" data-i18n-title="common.closeEsc">✕</button></div>
+  </dialog>
   <dialog id="pedlg">
     <form id="pe-form" class="plain">
       <h3 data-i18n="proj.editTitle"></h3>
@@ -292,5 +325,6 @@
   <script src="select.js"></script>
   <script src="app.js"></script>
   <script src="notifs.js"></script>
+  <script src="board.js"></script>
 </body>
 </html>
