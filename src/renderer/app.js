@@ -191,6 +191,22 @@ function rowEl(t, k) {
 }
 
 // ---------- Chi tiết task ----------
+// Ảnh đại diện: có avatarUrl cùng máy chủ YouTrack thì tải về (kèm token, qua tiến trình chính) rồi phủ lên ô chữ cái; không có/không tải được thì giữ chữ cái.
+const avatarCache = new Map(); // url -> Promise<data URL | null>
+function paintAvatar(node, url) {
+  if (!url) return;
+  if (!avatarCache.has(url)) {
+    avatarCache.set(url, api.fetchImage(url).catch(() => null));
+    while (avatarCache.size > 200) avatarCache.delete(avatarCache.keys().next().value);
+  }
+  avatarCache.get(url).then(src => {
+    if (!src) return;
+    node.style.backgroundImage = 'url("' + src + '")';
+    node.style.backgroundSize = 'cover';
+    node.style.backgroundPosition = 'center';
+    node.textContent = '';
+  });
+}
 const initials = n => (String(n || '?').trim().split(/\s+/).slice(-2).map(w => w[0]).join('') || '?').toUpperCase();
 let meLogin = null, commentEd = null, detailFiles = [], imgCache = new Map();
 const IMG_CACHE_MAX = 40;
@@ -252,6 +268,7 @@ function commentCard(c, follow) {
   const av = el('div', 'av', initials(name));
   av.style.background = colorOf(c.author?.login || name);
   av.title = name;
+  paintAvatar(av, c.author?.avatarUrl);
   if (!mine) box.append(av);
   const main = el('div', 'cm-main');
   const head = el('div', 'cm-head');
@@ -1092,7 +1109,7 @@ function projectRow(p) {
   const info = el('div', 'pinfo');
   info.append(el('b', '', p.name + (p.archived ? ' · ' + tr('proj.archived') : '')), el('small', '', p.shortName + (p.description ? ' — ' + p.description : '')));
   const av = el('div', 'pavatars');
-  for (const u of p.members.slice(0, 6)) { const s = el("span", "avatar", projInitials(u)); s.title = (u.fullName || u.login) + (p.leader?.login === u.login ? ' (' + tr('proj.leader') + ')' : ''); av.append(s); }
+  for (const u of p.members.slice(0, 6)) { const s = el("span", "avatar", projInitials(u)); s.title = (u.fullName || u.login) + (p.leader?.login === u.login ? ' (' + tr('proj.leader') + ')' : ''); paintAvatar(s, u.avatarUrl); av.append(s); }
   if (p.members.length > 6) av.append(el('span', 'avatar more', '+' + (p.members.length - 6)));
   const stats = el('div', 'pstats');
   head.append(info, stats, av);

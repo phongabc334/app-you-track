@@ -87,6 +87,7 @@
     const a = el('span', 'b-av', initials(u.name));
     a.style.background = colorOf(u.login || u.name);
     a.title = u.name;
+    paintAvatar(a, u.avatar);
     return a;
   }
   const isMine = t => (t.assignees || []).some(u => u.login === myLogin);

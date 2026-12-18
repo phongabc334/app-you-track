@@ -1,7 +1,7 @@
 // Client tối giản cho YouTrack REST API (xác thực bằng permanent token).
 const ISSUE_FIELDS =
   'id,idReadable,summary,created,updated,resolved,reporter(login,fullName),updater(login,fullName),project(id,shortName,name),' +
-  'customFields($type,name,value($type,name,login,fullName,presentation,minutes)),' +
+  'customFields($type,name,value($type,name,login,fullName,avatarUrl,presentation,minutes)),' +
   'comments(created,author(login)),links(direction,linkType(name),issues(id,idReadable))';
 
 // Bảng: bỏ comment cho nhẹ, thêm resolved của task con để đếm "1/3 task con"
@@ -68,7 +68,7 @@ class YouTrack {
   // Thông tin quản lý dự án: mô tả, trưởng dự án, thành viên, bảng Agile và quyền của tài khoản trên từng dự án
   async projectsInfo() {
     const [ps, agiles, perms, me] = await Promise.all([
-      this.req('/admin/projects', { query: { fields: 'id,name,shortName,description,archived,leader(id,login,fullName),team(users(id,login,fullName),ownUsers(id))', $top: 200 } }),
+      this.req('/admin/projects', { query: { fields: 'id,name,shortName,description,archived,leader(id,login,fullName),team(users(id,login,fullName,avatarUrl),ownUsers(id))', $top: 200 } }),
       this.req('/agiles', { query: { fields: 'id,name,projects(shortName)', $top: 100 } }).catch(() => []),
       this.req('/permissions/cache', { query: { fields: 'permission(key),global,projects(shortName)', $top: 500 } }).catch(() => []),
       this.me(),
@@ -80,7 +80,7 @@ class YouTrack {
       projects: ps.map(p => ({
         id: p.id, name: p.name, shortName: p.shortName, description: p.description || '', archived: !!p.archived,
         leader: p.leader ? { login: p.leader.login, fullName: p.leader.fullName } : null,
-        members: (p.team?.users || []).map(u => ({ own: (p.team.ownUsers || []).some(o => o.id === u.id), id: u.id, login: u.login, fullName: u.fullName })),
+        members: (p.team?.users || []).map(u => ({ own: (p.team.ownUsers || []).some(o => o.id === u.id), id: u.id, login: u.login, fullName: u.fullName, avatarUrl: u.avatarUrl || '' })),
         boards: agiles.filter(a => (a.projects || []).some(x => x.shortName === p.shortName)).map(a => ({ id: a.id, name: a.name })),
         perms: perms.filter(x => (x.projects || []).some(y => y.shortName === p.shortName)).map(x => short(x.permission.key)),
       })),
@@ -172,7 +172,7 @@ class YouTrack {
       qaLogins: [].concat(cf('QA phụ trách') ?? []).filter(Boolean).map(u => u.login).filter(Boolean),
       qa: [].concat(cf('QA phụ trách') ?? []).filter(Boolean).map(u => u.fullName || u.login).join(', '),
       assignee: [].concat(cf('Assignee') ?? []).filter(Boolean).map(u => u.fullName || u.login).join(', '),
-      assignees: [].concat(cf('Assignee') ?? []).filter(Boolean).map(u => ({ login: u.login || '', name: u.fullName || u.login || u.name || '' })),
+      assignees: [].concat(cf('Assignee') ?? []).filter(Boolean).map(u => ({ login: u.login || '', name: u.fullName || u.login || u.name || '', avatar: u.avatarUrl || '' })),
       severity: label(cf('Mức độ lỗi')) || '',
       env: label(cf('Môi trường lỗi')) || '',
       reopen: typeof cf('Số lần mở lại') === 'number' ? cf('Số lần mở lại') : 0,
@@ -540,9 +540,9 @@ class YouTrack {
       query: {
         fields:
           'id,idReadable,summary,description,created,updated,resolved,reporter(fullName),project(name),' +
-          'customFields($type,name,value(name,fullName,login,presentation,minutes),projectCustomField(field(fieldType(id)))),' +
+          'customFields($type,name,value(name,fullName,login,avatarUrl,presentation,minutes),projectCustomField(field(fieldType(id)))),' +
           'attachments(id,name,url,mimeType),' +
-          'comments(id,text,created,updated,deleted,author(fullName,login),attachments(id,name,url,mimeType),reactions(id,reaction,author(login,fullName))),' +
+          'comments(id,text,created,updated,deleted,author(fullName,login,avatarUrl),attachments(id,name,url,mimeType),reactions(id,reaction,author(login,fullName))),' +
           'links(direction,linkType(name,sourceToTarget,targetToSource),issues(id,idReadable,summary,resolved))',
       },
     });
