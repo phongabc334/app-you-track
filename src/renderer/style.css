@@ -101,7 +101,9 @@ input.w2 { width:140px; }
 .md code, .ed-vis code { background:var(--soft2); padding:0 4px; border-radius:3px; font-family:Consolas,monospace; }
 .md pre { background:#0f172a; color:var(--soft2); padding:8px 10px; border-radius:6px; overflow:auto; }
 .md pre code { background:transparent; }
-.md ul, .md ol, .ed-vis ul, .ed-vis ol { margin:.3em 0 .5em; padding-left:1.4em; }
+.md ul, .md ol, .ed-vis ul, .ed-vis ol { display:block; margin:.3em 0 .5em; padding-left:1.4em; }
+.md ul, .ed-vis ul { list-style:disc; } /* bỏ list-style:none của ul chung */
+.ed-vis p { margin-bottom:.75em; } .ed-vis ul, .ed-vis ol { margin:-.3em 0 .75em; } /* mô tả mẫu cách đều như trên web */
 .md a, .ed-vis a { color:var(--pri); text-decoration:underline; }
 .md .mention { color:var(--pri); font-weight:600; }
 .muted { color:var(--mut2); }

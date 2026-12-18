@@ -614,7 +614,7 @@ const descEd = Ed.createEditor($('#n-desc-box'), { placeholder: tr('create.descP
 function setAutoDesc(text) {
   const cur = descEd.getMarkdown().trim();
   if (cur && cur !== autoDesc.trim()) return;
-  descEd.setMarkdown(text);
+  descEd.setMarkdown(String(text || '').replace(/([^\n])\n(?=\*\*)/g, '$1\n\n')); // mỗi tiêu đề in đậm của mẫu thành một đoạn riêng, cách đều như trên web
   autoDesc = descEd.getMarkdown(); // dạng đã chuẩn hóa, để so sánh đúng với nội dung người dùng chưa sửa
 }
 

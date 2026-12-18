@@ -74,7 +74,7 @@ http.createServer((q, r) => {
     if (q.headers.authorization !== 'Bearer test-token') return send({ error: 'Unauthorized' }, 401);
     console.log(q.method, p, query, q.method === 'POST' ? b.slice(0, 200) : '');
     if (p === '/api/users/me') return send({ id: '1-1', login: 'demo', fullName: U.demo });
-    if (p === '/api/users/me/drafts') return send({ id: 'draft', description: '**Mục tiêu:**\n**Việc cần làm:**' });
+    if (p === '/api/users/me/drafts') return send({ id: 'draft', description: '**Mục tiêu:**\n**Việc cần làm:**\n- \n**Tiêu chí hoàn thành:**\n- \n**Tài liệu, link liên quan:**' });
     if (p === '/api/last-create') return send(lastCreate);
     if (p === '/api/agiles') return send(AGILES);
     if (p === '/api/admin/projects') return send([...Object.keys(P).map(k => ({ id: k, shortName: k, name: P[k], archived: false })), { id: 'EMP', shortName: 'EMP', name: 'Dự án chưa có việc', archived: false }, { id: 'OLD', shortName: 'OLD', name: 'Dự án đã lưu trữ', archived: true }]);

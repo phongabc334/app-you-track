@@ -44,7 +44,7 @@ const Ed = (() => {
         const ordered = /^\s*\d+\./.test(l), items = [];
         for (; i < lines.length && isList(lines[i]); i++) items.push(lines[i].replace(/^\s*([-*+]|\d+\.)\s?/, ''));
         const tag = ordered ? 'ol' : 'ul';
-        out += `<${tag}>` + items.map(x => '<li>' + inline(x) + '</li>').join('') + `</${tag}>`;
+        out += `<${tag}>` + items.map(x => '<li>' + (inline(x) || '<br>') + '</li>').join('') + `</${tag}>`; // mục trống vẫn có dấu chấm và đặt con trỏ được
       } else if (/^(-{3,}|\*{3,})\s*$/.test(l)) { out += '<hr>'; i++; }
       else {
         const buf = [];
@@ -181,6 +181,32 @@ const Ed = (() => {
     vis.addEventListener('input', syncEmpty);
     syncEmpty();
 
+    // Gõ ngay sau chữ đậm (vd. tiêu đề "Mục tiêu:" của mẫu, hoặc dòng mới sau nó) thì chữ gõ ra là chữ thường;
+    // chỉ đậm khi người dùng tự bật B (nút hoặc Cmd/Ctrl+B). Sửa giữa một đoạn đậm có sẵn thì vẫn giữ đậm.
+    let userBold = false, boldBlock = null; // B do người dùng bật chỉ có hiệu lực trong dòng đang soạn
+    const blockAt = () => { const n = getSelection().anchorNode; return (n?.nodeType === 1 ? n : n?.parentElement)?.closest('p,li,div,h1,h2,h3,h4,blockquote') || null; };
+    const markBold = () => { userBold = document.queryCommandState('bold'); boldBlock = blockAt(); };
+    vis.addEventListener('beforeinput', e => {
+      if (e.inputType === 'formatBold') { setTimeout(markBold); return; }
+      if (userBold && blockAt() !== boldBlock) userBold = false;
+      if (e.inputType !== 'insertText' || !e.data || userBold || !document.queryCommandState('bold')) return;
+      const sel = getSelection();
+      if (!sel.rangeCount || !sel.isCollapsed) return;
+      const r = sel.getRangeAt(0), n = r.startContainer, el = n.nodeType === 1 ? n : n.parentElement;
+      const strong = el?.closest('strong,b');
+      if (strong && vis.contains(strong)) {
+        const rest = document.createRange(); rest.setStart(r.startContainer, r.startOffset); rest.setEnd(strong, strong.childNodes.length);
+        if (rest.toString()) return; // con trỏ nằm giữa đoạn đậm
+        e.preventDefault();
+        const t = document.createTextNode(e.data);
+        strong.after(t);
+        sel.collapse(t, t.length);
+        vis.dispatchEvent(new Event('input'));
+      } else { e.preventDefault(); document.execCommand('bold'); document.execCommand('insertText', false, e.data); }
+    });
+    vis.addEventListener('mousedown', () => { userBold = false; });
+    vis.addEventListener('keydown', e => { if (/^(Arrow|Home|End|Page)/.test(e.key)) userBold = false; });
+
     const keepFocus = e => e.preventDefault(); // bấm nút thanh công cụ không làm mất vùng chọn
     host.querySelector('.ed-bar').addEventListener('mousedown', e => { if (e.target.closest('button')) keepFocus(e); });
     host.querySelector('.ed-bar').addEventListener('click', e => {
@@ -188,7 +214,7 @@ const Ed = (() => {
       if (!b || mode === 'm') return;
       vis.focus();
       const c = b.dataset.c, sel = getSelection();
-      if (c === 'bold') document.execCommand('bold');
+      if (c === 'bold') { document.execCommand('bold'); markBold(); }
       else if (c === 'italic') document.execCommand('italic');
       else if (c === 'strike') document.execCommand('strikeThrough');
       else if (c === 'ul') document.execCommand('insertUnorderedList');
