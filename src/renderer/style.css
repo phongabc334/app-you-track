@@ -303,6 +303,9 @@ main:has(#tab-board:not([hidden])) { max-width:none; }
 #b-msg { margin-bottom:8px; }
 .b-face { padding:2px; border:2px solid transparent; border-radius:50%; background:none; }
 .b-face[aria-pressed=true] { border-color:var(--pri); }
+.av-edit { display:flex; gap:24px; align-items:flex-end; margin:8px 0; }
+.av-edit > div { display:flex; flex-direction:column; align-items:center; gap:4px; }
+.b-av.av-big { width:72px; height:72px; font-size:24px; background-color:var(--soft2); }
 .b-av { display:grid; place-items:center; width:26px; height:26px; border-radius:50%; color:#fff; font-size:11px; font-weight:600; }
 #b-cols { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(calc(var(--fs,14px) * 15.5),1fr); gap:10px; align-items:stretch; min-height:max(320px, calc(100vh - 190px)); padding-bottom:8px; overflow-x:auto; }
 .b-col { display:flex; flex-direction:column; gap:4px; padding:8px; border:2px solid transparent; border-radius:10px; background:color-mix(in srgb, var(--cb) 70%, var(--bg)); }

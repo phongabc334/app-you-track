@@ -395,6 +395,12 @@ ipcMain.handle('update:download', () => updater.openDownload());
 // ---- Dữ liệu: dung lượng, dọn rác, chuyển thư mục ----
 const clearCaches = async () => { const ses = session.defaultSession; await ses.clearCache(); await ses.clearCodeCaches({}); };
 const dataInfo = () => { const p = hk.readPointer(DEFAULT_DATA_DIR); return { dir: DATA_DIR, defaultDir: DEFAULT_DATA_DIR, isDefault: DATA_DIR === DEFAULT_DATA_DIR, usage: hk.usage(DATA_DIR), error: p.error || '', failedTarget: p.failedTarget || '' }; };
+ipcMain.handle('avatar:set', async (_e, opts) => {
+  const who = me || (me = await client().me());
+  await client().setAvatar(who.id, opts || {});
+  me = null; // lấy lại để có avatarUrl mới
+  return true;
+});
 ipcMain.handle('data:info', () => dataInfo());
 ipcMain.handle('data:clean', async () => { const r = await hk.cleanNow(DATA_DIR, { clearCaches }); return { freed: r.freed, ...dataInfo() }; });
 ipcMain.handle('data:open', () => shell.openPath(DATA_DIR));

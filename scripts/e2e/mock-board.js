@@ -66,6 +66,7 @@ const COMMENTS = { 2: [
   say('c2', 'chi', now - 60e3 * 9, 'Đổi hạn lần 1 từ 17h30 ngày 16/12 sang 17h30 ngày 17/12. Nếu lý do khách quan, PM hoặc Trưởng nhóm tích **Trễ do khách quan**.'),
   say('c3', 'chi', now - 60e3 * 8, 'Lý do dời hạn: lỗi bên đối tác', { updated: now - 60e3 * 2, reactions: [{ id: 'r1', reaction: '👍', author: by('demo') }] }),
 ] };
+let lastAvatar = null; // yêu cầu đổi avatar gần nhất
 let lastCreate = null; // nội dung lần tạo task gần nhất, để kiểm tra field nào được gửi
 http.createServer((q, r) => {
   let b = ''; q.on('data', d => b += d); q.on('end', () => {
@@ -73,6 +74,8 @@ http.createServer((q, r) => {
     const send = (o, c = 200) => { r.statusCode = c; r.setHeader('content-type', 'application/json'); r.end(JSON.stringify(o)); };
     if (q.headers.authorization !== 'Bearer test-token') return send({ error: 'Unauthorized' }, 401);
     console.log(q.method, p, query, q.method === 'POST' ? b.slice(0, 200) : '');
+    if (p === '/api/users/1-1/profiles/avatar' && q.method === 'POST') { lastAvatar = JSON.parse(b); return send({ type: lastAvatar.type }); }
+    if (p === '/api/__last-avatar') return send(lastAvatar || {});
     if (p === '/api/users/me') return send({ id: '1-1', login: 'demo', fullName: U.demo });
     if (p === '/api/users/me/drafts') return send({ id: 'draft', description: '**Mục tiêu:**\n**Việc cần làm:**\n- \n**Tiêu chí hoàn thành:**\n- \n**Tài liệu, link liên quan:**' });
     if (p === '/api/last-create') return send(lastCreate);

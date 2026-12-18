@@ -58,7 +58,7 @@ class YouTrack {
   }
 
   me() {
-    return this.req('/users/me', { query: { fields: 'id,login,fullName' } });
+    return this.req('/users/me', { query: { fields: 'id,login,fullName,avatarUrl' } });
   }
 
   projects() {
@@ -215,6 +215,17 @@ class YouTrack {
       at: a.timestamp, author: a.author?.fullName || a.author?.login || '?', kind: (a.category?.id || '').replace(/Category$/, ''),
       field: a.field?.presentation || a.field?.name || '', type: a.field?.customField?.fieldType?.id || '', added: a.added, removed: a.removed,
     })).sort((x, y) => x.at - y.at);
+  }
+
+  // Đổi ảnh đại diện của chính mình: upload (ảnh đã nén, dạng data URI), Gravatar hoặc ảnh mặc định
+  async setAvatar(userId, { kind, dataUri }) {
+    let body;
+    if (kind === 'upload') {
+      if (!/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(dataUri || '') || dataUri.length > 200 * 1024) throw new Error(tr('avatar.err.invalid'));
+      body = { type: 'urlavatar', dataUri };
+    } else if (kind === 'gravatar' || kind === 'default') body = { type: kind === 'default' ? 'defaultavatar' : 'gravatar' };
+    else throw new Error(tr('avatar.err.invalid'));
+    return this.req(`/users/${encodeURIComponent(userId)}/profiles/avatar`, { method: 'POST', query: { fields: 'type' }, body });
   }
 
   // Task cho bảng: mọi việc đang mở + việc xong trong `days` ngày qua, của các dự án đã chọn (rỗng = mọi dự án xem được)

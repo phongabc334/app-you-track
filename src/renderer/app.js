@@ -936,6 +936,65 @@ setInterval(render, 60e3); // cập nhật nhãn quá hạn theo thời gian
   if (settings.hasToken) api.listStates().then(s => { states = s; render(); });
 })();
 
+// ---------- Ảnh đại diện: chọn ảnh, nén dưới 50 KB, tải lên YouTrack ----------
+let avPending = null; // ảnh đã nén, chờ bấm Lưu: { dataUri, bytes }
+function fillAvatar(node, name, login) { node.textContent = initials(name); node.style.background = colorOf(login || name); node.style.backgroundImage = ''; }
+async function refreshAvatar() {
+  try {
+    const m = await api.getMe();
+    fillAvatar($('#av-now'), m.fullName || m.login, m.login);
+    paintAvatar($('#av-now'), m.avatarUrl);
+  } catch { /* chưa cấu hình */ }
+}
+const blobToDataUri = b => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(r.error); r.readAsDataURL(b); });
+async function compressAvatar(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const s = Math.min(bmp.width, bmp.height), sx = (bmp.width - s) / 2, sy = (bmp.height - s) / 2; // cắt vuông ở giữa
+  const encode = async (size, quality) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, size, size); // JPEG không có nền trong suốt
+    g.drawImage(bmp, sx, sy, s, s, 0, 0, size, size);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', quality));
+    return { bytes: blob.size, dataUri: await blobToDataUri(blob) };
+  };
+  try { return await ImgFit.fit(encode); } finally { bmp.close(); }
+}
+const setAvPending = v => {
+  avPending = v;
+  $('#av-save').disabled = !v;
+  $('#av-new-box').hidden = !v;
+  if (v) { const n = $('#av-new'); n.textContent = ''; n.style.backgroundImage = 'url("' + v.dataUri + '")'; n.style.backgroundSize = 'cover'; n.style.backgroundPosition = 'center'; }
+};
+$('#av-pick').onclick = () => $('#av-file').click();
+$('#av-file').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  setAvPending(null);
+  $('#av-info').textContent = tr('avatar.compressing');
+  try {
+    const r = await compressAvatar(f);
+    if (!r.ok) { $('#av-info').textContent = tr('avatar.err.tooBig'); return; }
+    setAvPending(r);
+    $('#av-info').textContent = tr('avatar.compressed', fmtBytes(f.size), fmtBytes(r.bytes), r.size + '×' + r.size);
+  } catch (err) { $('#av-info').textContent = tr('avatar.err.read'); }
+};
+async function sendAvatar(opts, okMsg) {
+  try {
+    await api.setAvatar(opts);
+    avatarCache.clear(); // ảnh cũ trong bộ nhớ không còn đúng
+    setAvPending(null);
+    $('#av-info').textContent = okMsg;
+    await refreshAvatar();
+    render();
+  } catch (err) { $('#av-info').textContent = tr('common.error', clean(err)); }
+}
+$('#av-save').onclick = () => avPending && sendAvatar({ kind: 'upload', dataUri: avPending.dataUri }, tr('avatar.saved'));
+$('#av-gravatar').onclick = () => sendAvatar({ kind: 'gravatar' }, tr('avatar.savedGravatar'));
+$('#av-default').onclick = () => confirm(tr('avatar.confirmDefault')) && sendAvatar({ kind: 'default' }, tr('avatar.savedDefault'));
+
 // ---------- Dữ liệu: dọn rác, chuyển thư mục ----------
 const fmtBytes = n => (n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
 async function refreshDataInfo() {
@@ -978,7 +1037,7 @@ $('#log-export').onclick = async () => {
 };
 $('#log-open').onclick = () => api.logOpen();
 $('#log-clear').onclick = async () => { if (confirm(tr('log.confirmClear'))) { await api.logClear(); refreshLogInfo(); } };
-$$('header nav button').forEach(b => b.addEventListener('click', () => b.dataset.tab === 'settings' && (refreshLogInfo(), refreshDataInfo(), renderStateList())));
+$$('header nav button').forEach(b => b.addEventListener('click', () => b.dataset.tab === 'settings' && (refreshLogInfo(), refreshDataInfo(), refreshAvatar(), renderStateList())));
 // lỗi JavaScript trong giao diện cũng ghi vào log
 window.addEventListener('error', e => api.logClient('error', 'JS error: ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
 window.addEventListener('unhandledrejection', e => api.logClient('error', 'Promise lỗi: ' + (e.reason?.message || e.reason)));

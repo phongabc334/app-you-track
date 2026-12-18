@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('api', {
   updateInstall: call('update:install'),
   updateDownload: call('update:download'),
   onUpdate: cb => ipcRenderer.on('update:state', (_e, s) => cb(s)),
+  setAvatar: call('avatar:set'),
   dataInfo: call('data:info'),
   dataClean: call('data:clean'),
   dataOpen: call('data:open'),

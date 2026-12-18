@@ -118,6 +118,7 @@
         <button type="button" data-sec="notify" data-i18n="settings.tabNotify"></button>
         <button type="button" data-sec="ui" data-i18n="settings.tabUi"></button>
         <button type="button" data-sec="update" data-i18n="settings.tabUpdate"></button>
+        <button type="button" data-sec="avatar" data-i18n="settings.tabAvatar"></button>
         <button type="button" data-sec="data" data-i18n="settings.tabData"></button>
         <button type="button" data-sec="log" data-i18n="settings.tabLog"></button>
       </nav>
@@ -219,6 +220,23 @@
         <label class="row"><input id="s-autoupdate" type="checkbox"> <span data-i18n="update.auto"></span></label>
         <div class="actions"><button type="button" id="upd-check" data-i18n="update.checkNow"></button><span id="upd-info"></span></div>
         <small id="upd-help"></small>
+
+        </div>
+        <div class="sset" data-sec="avatar" hidden>
+        <h3 data-i18n="avatar.title"></h3>
+        <div class="av-edit">
+          <div><span id="av-now" class="b-av av-big"></span><small data-i18n="avatar.current"></small></div>
+          <div id="av-new-box" hidden><span id="av-new" class="b-av av-big"></span><small data-i18n="avatar.preview"></small></div>
+        </div>
+        <p id="av-info"></p>
+        <input id="av-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+        <div class="actions">
+          <button type="button" id="av-pick" data-i18n="avatar.pick"></button>
+          <button type="button" id="av-save" data-i18n="avatar.save" disabled></button>
+          <button type="button" id="av-gravatar" data-i18n="avatar.gravatar"></button>
+          <button type="button" id="av-default" data-i18n="avatar.default"></button>
+        </div>
+        <small data-i18n="avatar.help"></small>
 
         </div>
         <div class="sset" data-sec="data" hidden>
@@ -340,6 +358,7 @@
   <script src="../i18n.js"></script>
   <script src="theme.js"></script>
   <script src="../rules.js"></script>
+  <script src="../imgfit.js"></script>
   <script src="editor.js"></script>
   <script src="select.js"></script>
   <script src="app.js"></script>
