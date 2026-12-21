@@ -1095,6 +1095,7 @@ function showSec(sec) {
   $$('.setnav button').forEach(b => b.classList.toggle('active', b.dataset.sec === sec));
   $$('.sset').forEach(s => { s.hidden = s.dataset.sec !== sec; });
   if (sec === 'log') refreshLogInfo();
+  if (sec === 'schedule') openSchedule();
 }
 $$('.setnav button').forEach(b => b.onclick = () => showSec(b.dataset.sec));
 
@@ -1289,3 +1290,65 @@ $('#p-form').onsubmit = async e => {
   if (!confirm(tr('proj.confirmCreate', name, shortName))) return;
   try { await api.createProject({ name, shortName, description: $('#pn-desc').value.trim(), template: $('#pn-template').value }); $('#pdlg').close(); await loadProjectsTab(); $('#p-msg').textContent = tr('proj.created', shortName); } catch (err) { $('#pn-msg').textContent = clean(err); }
 };
+
+// ---------- Hẹn giờ đổi trạng thái ----------
+let schedules = [];
+const pad2 = n => String(n).padStart(2, '0');
+const toLocalInput = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+const scTask = () => data.tasks.find(t => t.id === $('#sc-task').value);
+
+async function loadScStates() {
+  const t = scTask(), sel = $('#sc-state');
+  sel.replaceChildren();
+  if (!t) return;
+  try {
+    const list = await api.taskStates(t.id, t.project);
+    sel.replaceChildren(...list.filter(s => s !== t.state).map(s => new Option(s, s)));
+  } catch (e) { $('#sc-msg').textContent = tr('common.error', clean(e)); }
+}
+function openSchedule() {
+  const sel = $('#sc-task'), keep = sel.value;
+  const open = data.tasks.filter(t => !t.resolved);
+  sel.replaceChildren(...open.map(t => new Option(t.key + ' — ' + t.summary + ' [' + t.state + ']', t.id)));
+  if (open.some(t => t.id === keep)) sel.value = keep;
+  if (!$('#sc-time').value) $('#sc-time').value = toLocalInput(Math.ceil((Date.now() + 36e5) / 36e5) * 36e5);
+  $('#sc-msg').textContent = '';
+  loadScStates();
+  api.schedList().then(l => { schedules = l; renderSchedules(); });
+}
+function renderSchedules() {
+  const ul = $('#sc-list');
+  const when = ms => new Date(ms).toLocaleString(I18n.locale(), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  ul.replaceChildren(...schedules.map(s => {
+    const li = el('li', 'sc ' + s.status);
+    const info = el('div', 'sc-info');
+    info.append(el('b', '', s.key), el('span', '', ' ' + s.summary), el('small', '', tr('sched.line', s.state, when(s.at))));
+    const st = el('span', 'badge ' + (s.status === 'done' ? 'ok' : s.status === 'failed' || s.status === 'missed' ? 'over' : ''), ({ pending: tr('sched.st.pending'), running: tr('sched.st.running'), done: tr('sched.st.done'), failed: tr('sched.st.failed'), missed: tr('sched.st.missed') })[s.status]);
+    if (s.status === 'failed' && s.error) st.title = s.error;
+    li.append(info, st);
+    if (s.status === 'done' && s.note) li.append(el('small', '', s.note));
+    if (s.status === 'failed') li.append(el('small', 'err', s.error || ''));
+    if (s.status === 'pending') {
+      const b = el('button', '', tr('common.cancel'));
+      b.type = 'button';
+      b.onclick = () => api.schedRemove(s.id);
+      li.append(b);
+    }
+    return li;
+  }));
+  if (!schedules.length) ul.textContent = tr('sched.empty');
+  $('#sc-clear').disabled = !schedules.some(s => s.status !== 'pending' && s.status !== 'running');
+}
+$('#sc-task').onchange = loadScStates;
+$('#sc-add').onclick = async () => {
+  const t = scTask(), state = $('#sc-state').value, at = new Date($('#sc-time').value).getTime(), msg = $('#sc-msg');
+  if (!t || !state) { msg.textContent = tr('sched.errPick'); return; }
+  if (!(at > Date.now())) { msg.textContent = tr('sched.errPast'); return; }
+  if (isResolvedName(state) && !confirm(tr('sched.confirmResolve', t.key, state))) return;
+  try {
+    await api.schedAdd({ taskId: t.id, key: t.key, summary: t.summary, project: t.project, state, at });
+    msg.textContent = tr('sched.added', t.key, state, new Date(at).toLocaleString(I18n.locale()));
+  } catch (e) { msg.textContent = /duplicate/.test(e.message) ? tr('sched.errDup') : tr('common.error', clean(e)); }
+};
+$('#sc-clear').onclick = () => api.schedClearDone();
+api.onSched(l => { schedules = l; renderSchedules(); });

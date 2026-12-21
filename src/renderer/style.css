@@ -243,7 +243,13 @@ select.state { color:var(--c); background-color:var(--cb); border-color:var(--cl
 .pgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:10px; }
 .pgrid .cell small { color:var(--mute); display:block; margin-bottom:2px; }
 .subopts { margin:2px 0 8px 26px; padding-left:10px; border-left:2px solid var(--bd); display:grid; gap:4px; }
-.subopts .chips { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); }
+.subopts #sc-list { list-style:none; padding:0; margin:6px 0; display:grid; gap:6px; }
+#sc-list li.sc { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 10px; border:1px solid var(--bd); border-radius:8px; background:var(--card); }
+#sc-list .sc-info { flex:1; min-width:220px; display:flex; flex-direction:column; }
+#sc-list .sc-info small { color:var(--mut); }
+#sc-list li.sc.done, #sc-list li.sc.missed { opacity:.8; }
+#sc-list .err { color:var(--red); }
+.chips { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); }
 .chips { display:flex; flex-wrap:wrap; gap:4px; }
 .chip { background:var(--soft2); border-radius:12px; padding:2px 4px 2px 10px; font-size:.9em; }
 .chip:not(:has(.x)) { padding-right:10px; }

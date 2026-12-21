@@ -26,6 +26,7 @@ const hk = require('./housekeeping');
 const { YouTrack, deadlineOf } = require('./youtrack');
 const { evaluate, diffEvents } = require('./notifier');
 const { createHistory } = require('./history');
+const { createScheduler } = require('./scheduler');
 const R = require('./rules');
 const I18n = require('./i18n');
 const { tr } = I18n;
@@ -80,6 +81,29 @@ async function addCommentSnippets(c, list) { // kèm đoạn trích comment vào
   }
 }
 let history = null; // lịch sử thông báo cho tab "Thông báo" (notifs.json)
+let scheduler = null; // hẹn giờ đổi trạng thái task (schedules.json)
+
+// Đến giờ hẹn: đổi trạng thái như người dùng đã chọn. Đã ở đúng trạng thái đó thì thôi.
+async function runSchedule(s) {
+  const c = client();
+  const [cur] = await c.queryTasks('issue id: ' + s.key);
+  if (!cur) throw new Error(tr('sched.errNotFound', s.key));
+  if (cur.state === s.state) return { note: tr('sched.noteAlready') };
+  await c.setState(s.taskId, s.state);
+  log.info('schedule', `Đã hẹn giờ đổi ${s.key}: ${cur.state} → ${s.state}`);
+  await refresh({ silent: true, touched: s.taskId }); // thay đổi do chính app làm nên không tự báo "đổi trạng thái"
+  return { note: cur.state + ' → ' + s.state };
+}
+function notifyScheduleResult(s) {
+  const ok = s.status === 'done';
+  const a = {
+    tag: 'schedule', event: true, snoozable: false, keys: [], at: Date.now(), items: [{ id: s.taskId, key: s.key, summary: s.summary }],
+    title: ok ? tr('sched.doneTitle', s.key, s.state) : s.status === 'missed' ? tr('sched.missedTitle', s.key) : tr('sched.failTitle', s.key),
+    body: `${s.key}: ${s.summary}` + (ok ? (s.note ? ' (' + s.note + ')' : '') + (s.late ? '\n' + tr('sched.lateNote') : '') : s.status === 'missed' ? '\n' + tr('sched.missedBody', s.state) : '\n' + (s.error || '')),
+  };
+  if (history) a.hids = [history.add(a)];
+  fire(a);
+}
 let seen = null;   // ảnh chụp để phát hiện task/comment/mention mới
 
 const client = () => new YouTrack({
@@ -463,6 +487,10 @@ ipcMain.handle('me:get', async () => { if (!me) me = await client().me(); return
 ipcMain.handle('notifs:get', () => history.list());
 ipcMain.handle('notifs:read', (_e, ids) => history.read(ids));
 ipcMain.handle('notifs:clear', () => history.clear());
+ipcMain.handle('sched:list', () => scheduler.list());
+ipcMain.handle('sched:add', (_e, d) => scheduler.add({ task: { id: d.taskId, key: d.key, summary: d.summary, project: d.project }, at: d.at, state: d.state }));
+ipcMain.handle('sched:remove', (_e, id) => scheduler.remove(id));
+ipcMain.handle('sched:clearDone', () => scheduler.clearFinished());
 ipcMain.handle('states:list', async () => {
   if (!statesCache) statesCache = await client().states().catch(() => []);
   return statesCache;
@@ -495,6 +523,10 @@ app.whenReady().then(async () => {
     list: loadJson('notifs.json', []), save: l => saveJson('notifs.json', l),
     onChange: l => win && !win.isDestroyed() && win.webContents.send('notifs:update', l),
   });
+  scheduler = createScheduler({
+    list: loadJson('schedules.json', []), save: l => saveJson('schedules.json', l), run: runSchedule, onFinish: notifyScheduleResult,
+    onChange: l => win && !win.isDestroyed() && win.webContents.send('sched:update', l),
+  });
   pendingEvents = loadJson('pending.json', []).filter(a => !a.at || Date.now() - a.at < PENDING_KEEP_MS);
   for (const [k, v] of loadJson('memo.json', [])) memo.set(k, v);
   createWindow();
@@ -509,6 +541,8 @@ app.whenReady().then(async () => {
   paintTrayMenu();
   tray.on('click', showWindow);
   schedule();
+  setInterval(() => { if (configured()) scheduler.tick().catch(e => log.error('schedule', e.message)); }, 15e3); // kiểm tra hẹn giờ mỗi 15 giây
   live = new Live({ getClient: client, getIds: () => [...new Set([...cache.tasks.map(t => t.id), ...watchIds])], onChange: () => configured() && refresh({ full: true }) });
   await refresh();
+  if (configured()) scheduler.tick().catch(e => log.error('schedule', e.message)); // hẹn giờ đã quá hạn lúc app tắt thì xử lý ngay
 });

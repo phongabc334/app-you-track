@@ -126,6 +126,7 @@
         <button type="button" data-sec="notify" data-i18n="settings.tabNotify"></button>
         <button type="button" data-sec="ui" data-i18n="settings.tabUi"></button>
         <button type="button" data-sec="update" data-i18n="settings.tabUpdate"></button>
+        <button type="button" data-sec="schedule" data-i18n="settings.tabSchedule"></button>
         <button type="button" data-sec="avatar" data-i18n="settings.tabAvatar"></button>
         <button type="button" data-sec="data" data-i18n="settings.tabData"></button>
         <button type="button" data-sec="log" data-i18n="settings.tabLog"></button>
@@ -229,6 +230,19 @@
         <div class="actions"><button type="button" id="upd-check" data-i18n="update.checkNow"></button><span id="upd-info"></span></div>
         <small id="upd-help"></small>
 
+        </div>
+        <div class="sset" data-sec="schedule" hidden>
+        <h3 data-i18n="sched.title"></h3>
+        <small data-i18n="sched.intro"></small>
+        <div class="grid">
+          <label><span data-i18n="sched.task"></span> <select id="sc-task"></select></label>
+          <label><span data-i18n="sched.state"></span> <select id="sc-state"></select></label>
+        </div>
+        <label><span data-i18n="sched.time"></span> <input id="sc-time" type="datetime-local"></label>
+        <div class="actions"><button type="button" class="primary" id="sc-add" data-i18n="sched.add"></button><span id="sc-msg" class="msg"></span></div>
+        <h4 data-i18n="sched.list"></h4>
+        <ul id="sc-list" class="plainlist"></ul>
+        <div class="actions"><button type="button" id="sc-clear" data-i18n="sched.clearDone"></button></div>
         </div>
         <div class="sset" data-sec="avatar" hidden>
         <h3 data-i18n="avatar.title"></h3>
