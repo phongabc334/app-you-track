@@ -241,6 +241,7 @@
   'detail.commentPlaceholder': 'Viết comment… (Ctrl+Enter để gửi)',
   'detail.edited': '(đã sửa)',
   'detail.addReaction': 'Thả emoji',
+  'detail.reply': 'Trả lời comment này',
   'detail.editComment': 'Sửa comment',
   'detail.commentEmpty': 'Comment không được để trống.',
   'detail.deleteComment': 'Xóa comment',
@@ -503,6 +504,14 @@
 
   // Tab Dashboard
   'nav.board': 'Dashboard',
+  'board.rangeTitle': 'Lọc theo ngày: việc có hạn trong khoảng này (việc không có hạn tính theo ngày cập nhật). "Quá hạn" luôn hiện đủ.',
+  'board.range.week': 'Tuần này',
+  'board.range.lastweek': 'Tuần trước',
+  'board.range.month': 'Tháng này',
+  'board.range.all': 'Mọi ngày',
+  'board.range.custom': 'Chọn ngày…',
+  'board.rangeFrom': 'Từ ngày',
+  'board.rangeTo': 'Đến ngày',
   'board.mine': 'Việc của tôi',
   'board.pickBoard': 'Chọn bảng Agile',
   'board.filterProject': 'Lọc theo dự án',

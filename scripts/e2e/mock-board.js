@@ -100,6 +100,8 @@ http.createServer((q, r) => {
     const m = /^\/api\/issues\/2-(\d+)$/.exec(p), it = m && db.find(i => i.n === Number(m[1]));
     const h = /^\/api\/issues\/2-(\d+)\/activities$/.exec(p);
     if (h) return h[1] === '4' ? send({ error_description: 'Lỗi đọc lịch sử' }, 500) : send(acts.filter(a => a.n === Number(h[1])).reverse());
+    const rx = /^\/api\/issues\/2-(\d+)\/comments\/(\w+)\/reactions$/.exec(p);
+    if (rx && q.method === 'POST') { const c = (COMMENTS[rx[1]] || []).find(x => x.id === rx[2]); const r = { id: 'r' + Date.now(), reaction: JSON.parse(b).reaction, author: by('demo') }; c.reactions.push(r); return send(r); }
     const cm = /^\/api\/issues\/2-(\d+)\/comments$/.exec(p);
     if (cm && q.method === 'POST') { (COMMENTS[cm[1]] ||= []).push(say('n' + Date.now(), 'demo', Date.now(), JSON.parse(b).text)); return send({ id: 'x' }); }
     if (it && q.method === 'GET') return send({ ...out(it), comments: COMMENTS[it.n] || [] });

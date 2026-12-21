@@ -6,8 +6,31 @@
   let boards = null, allProjects = null, tasks = [], loadedAt = 0, seq = 0, loading = false, dragging = null, stale = false;
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('board') || '{}'); } catch { /* dữ liệu hỏng: dùng mặc định */ }
-  const view = { board: saved.board || '', mine: !!saved.mine, proj: saved.proj || '', over: false, who: '' };
-  const save = () => localStorage.setItem('board', JSON.stringify({ board: view.board, mine: view.mine, proj: view.proj }));
+  const view = { board: saved.board || '', mine: !!saved.mine, proj: saved.proj || '', over: false, who: '', range: saved.range || 'week', from: saved.from || '', to: saved.to || '' };
+  const save = () => localStorage.setItem('board', JSON.stringify({ board: view.board, mine: view.mine, proj: view.proj, range: view.range, from: view.from, to: view.to }));
+
+  // ---------- Lọc theo ngày ----------
+  // Mặc định là tuần hiện tại (thứ Hai → Chủ nhật). Việc thuộc khoảng nào tính theo hạn; việc không có hạn thì tính theo ngày cập nhật.
+  // [from, to) tính bằng ms; null = không giới hạn
+  function rangeBounds(now = Date.now()) {
+    const day = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d; };
+    const monday = day(now); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    const add = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+    if (view.range === 'week') return [monday.getTime(), add(monday, 7).getTime()];
+    if (view.range === 'lastweek') return [add(monday, -7).getTime(), monday.getTime()];
+    if (view.range === 'month') { const d = day(now); return [new Date(d.getFullYear(), d.getMonth(), 1).getTime(), new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime()]; }
+    if (view.range === 'custom') {
+      const f = view.from ? new Date(view.from + 'T00:00:00').getTime() : null, t = view.to ? add(new Date(view.to + 'T00:00:00'), 1).getTime() : null;
+      return [Number.isNaN(f) ? null : f, Number.isNaN(t) ? null : t];
+    }
+    return [null, null];
+  }
+  const inRange = t => {
+    const [from, to] = rangeBounds();
+    if (from == null && to == null) return true;
+    const at = t.due != null ? deadline(t.due) : t.updated;
+    return (from == null || at >= from) && (to == null || at < to);
+  };
   const board = () => boards?.find(b => b.id === view.board) || boards?.[0] || null;
 
   function showError(text) {
@@ -208,18 +231,19 @@
     ps.value = projects.some(([k]) => k === view.proj) ? view.proj : '';
 
     const inProj = tasks.filter(t => !ps.value || t.project === ps.value);
-    const people = [...new Map(inProj.flatMap(t => t.assignees || []).map(u => [u.login || u.name, u])).values()].sort((x, y) => x.name.localeCompare(y.name));
+    const scoped = view.over ? inProj : inProj.filter(inRange); // đang xem "Quá hạn" thì hiện hết việc quá hạn, không giới hạn ngày
+    const people = [...new Map(scoped.flatMap(t => t.assignees || []).map(u => [u.login || u.name, u])).values()].sort((x, y) => x.name.localeCompare(y.name));
     if (!people.some(u => (u.login || u.name) === view.who)) view.who = '';
-    const open = inProj.filter(t => !t.resolved);
+    const open = scoped.filter(t => !t.resolved);
     paintPeople(people, open);
 
     const q = $('#b-search').value.trim().toLowerCase();
-    for (const [id, on, n] of [['mine', view.mine, open.filter(isMine).length], ['over', view.over, open.filter(t => kind(t) === 'over').length]]) {
+    for (const [id, on, n] of [['mine', view.mine, open.filter(isMine).length], ['over', view.over, inProj.filter(t => !t.resolved && kind(t) === 'over').length]]) {
       $('#b-c-' + id).textContent = n;
       $('#b-' + id).classList.toggle('active', on);
       $('#b-' + id).setAttribute('aria-pressed', String(on));
     }
-    const rows = inProj.filter(t => (!view.mine || isMine(t)) && (!view.over || kind(t) === 'over') && (!view.who || (t.assignees || []).some(u => (u.login || u.name) === view.who)) && (!q || (t.key + ' ' + t.summary).toLowerCase().includes(q)))
+    const rows = scoped.filter(t => (!view.mine || isMine(t)) && (!view.over || kind(t) === 'over') && (!view.who || (t.assignees || []).some(u => (u.login || u.name) === view.who)) && (!q || (t.key + ' ' + t.summary).toLowerCase().includes(q)))
       .sort((x, y) => (x.resolved && y.resolved ? y.resolved - x.resolved : (x.due ?? Infinity) - (y.due ?? Infinity)));
     const today = open.filter(t => t.due != null && kind(t) !== 'over' && new Date(deadline(t.due)).toDateString() === new Date().toDateString()).length;
     $('#b-info').textContent = !loadedAt ? (loading ? tr('common.loading') : '') : [b?.name, tr('board.summary', open.length, today), tr('list.updatedAt', new Date(loadedAt).toLocaleTimeString(I18n.locale()))].filter(Boolean).join(' · ');
@@ -270,6 +294,11 @@
   $('#b-mine').onclick = () => { view.mine = !view.mine; view.who = ''; save(); paint(); };
   $('#b-over').onclick = () => { view.over = !view.over; paint(); };
   $('#b-proj').onchange = e => { view.proj = e.target.value; save(); paint(); };
+  const syncRange = () => { $('#b-range').value = view.range; $('#b-custom').hidden = view.range !== 'custom'; $('#b-from').value = view.from; $('#b-to').value = view.to; };
+  syncRange();
+  $('#b-range').onchange = e => { view.range = e.target.value; syncRange(); save(); paint(); };
+  $('#b-from').onchange = e => { view.from = e.target.value; save(); paint(); };
+  $('#b-to').onchange = e => { view.to = e.target.value; save(); paint(); };
   $('#b-board').onchange = e => { view.board = e.target.value; loadedAt = 0; tasks = []; save(); load(); };
   $('#b-search').oninput = paint;
   $('header nav button[data-tab=board]').addEventListener('click', () => { showError(''); paint(); load(); });

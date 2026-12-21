@@ -278,6 +278,14 @@ function commentCard(c, follow) {
   const acts = el('span', 'cm-acts');
   const mk = (txt, title, fn) => { const b = el('button', 'icon', txt); b.type = 'button'; b.title = title; b.onclick = fn; acts.append(b); return b; };
   const act = async fn => { try { await fn(); await loadDetail(); } catch (err) { $('#d-msg').textContent = tr('common.error', clean(err)); } };
+  mk('↩️', tr('detail.reply'), () => { // trả lời: trích đoạn đầu của comment (dạng trích dẫn) và nhắc tên người viết, rồi đưa con trỏ xuống ô soạn
+    const quote = String(c.text || '').trim().split('\n').filter(l => l.trim() && !/^>/.test(l)).join(' ').slice(0, 240);
+    const head = '> **' + name + '**: ' + quote + (String(c.text || '').length > quote.length ? '…' : '');
+    const cur = commentEd.getMarkdown().trim();
+    commentEd.setMarkdown((cur ? cur + '\n\n' : '') + head + '\n\n' + (mine || !c.author?.login ? '' : '@' + c.author.login + ' '));
+    $('#d-comment-box').scrollIntoView({ block: 'center', behavior: 'smooth' });
+    commentEd.focusEnd();
+  });
   mk('😀', tr('detail.addReaction'), ev => Ed.pickEmoji(ev.currentTarget, em => act(() => api.addReaction(detailId, c.id, em))));
   const row = el('div', 'cm-row'), body = el('div', 'md');
   body.title = fmtDateTime(c.created);

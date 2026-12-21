@@ -75,6 +75,14 @@
         <button id="b-over" aria-pressed="false"><span data-i18n="list.overdue"></span> <b id="b-c-over">0</b></button>
         <select id="b-board" data-i18n-title="board.pickBoard" hidden></select>
         <select id="b-proj" data-i18n-title="board.filterProject"></select>
+        <select id="b-range" data-i18n-title="board.rangeTitle">
+          <option value="week" data-i18n="board.range.week"></option>
+          <option value="lastweek" data-i18n="board.range.lastweek"></option>
+          <option value="month" data-i18n="board.range.month"></option>
+          <option value="all" data-i18n="board.range.all"></option>
+          <option value="custom" data-i18n="board.range.custom"></option>
+        </select>
+        <span id="b-custom" hidden><input id="b-from" type="date" data-i18n-title="board.rangeFrom"> – <input id="b-to" type="date" data-i18n-title="board.rangeTo"></span>
         <input id="b-search" data-i18n-placeholder="list.search">
         <div id="b-people"></div>
         <button id="b-new" class="primary" data-i18n="board.newTask"></button>

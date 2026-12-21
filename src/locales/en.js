@@ -240,6 +240,7 @@
   'detail.sendHint': 'Ctrl+Enter to send',
   'detail.commentPlaceholder': 'Write a comment… (Ctrl+Enter to send)',
   'detail.edited': '(edited)',
+  'detail.reply': 'Reply to this comment',
   'detail.addReaction': 'Add reaction',
   'detail.editComment': 'Edit comment',
   'detail.commentEmpty': 'The comment cannot be empty.',
@@ -503,6 +504,14 @@
 
   // Dashboard tab
   'nav.board': 'Dashboard',
+  'board.rangeTitle': 'Filter by date: tasks due within this range (tasks without a due date use their last update). "Overdue" always shows everything.',
+  'board.range.week': 'This week',
+  'board.range.lastweek': 'Last week',
+  'board.range.month': 'This month',
+  'board.range.all': 'Any date',
+  'board.range.custom': 'Pick dates…',
+  'board.rangeFrom': 'From',
+  'board.rangeTo': 'To',
   'board.mine': 'My work',
   'board.pickBoard': 'Choose an agile board',
   'board.filterProject': 'Filter by project',

@@ -137,7 +137,8 @@ const Ed = (() => {
       b.onclick = () => { closePop(); cb(e); };
       pop.append(b);
     }
-    document.body.append(pop);
+    // Hộp thoại mở bằng showModal() nằm ở lớp trên cùng của trang: popup gắn vào body sẽ bị che mất, nên phải gắn vào chính hộp thoại đó
+    (anchor.closest('dialog[open]') || document.body).append(pop);
     const r = anchor.getBoundingClientRect();
     pop.style.top = Math.min(r.bottom + 4, innerHeight - 140) + 'px';
     pop.style.left = Math.max(4, Math.min(r.left, innerWidth - 220)) + 'px';
@@ -275,6 +276,13 @@ const Ed = (() => {
       clear: () => setMd(''),
       isEmpty: () => !getMd().trim(),
       focus: () => (mode === 'm' ? md : vis).focus(),
+      focusEnd() { // đặt con trỏ ở cuối nội dung (dùng khi chèn sẵn đoạn trích để trả lời)
+        if (mode === 'm') { md.focus(); md.selectionStart = md.selectionEnd = md.value.length; return; }
+        vis.focus();
+        const s = getSelection(), r = document.createRange();
+        r.selectNodeContents(vis); r.collapse(false);
+        s.removeAllRanges(); s.addRange(r);
+      },
     };
   }
 
