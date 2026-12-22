@@ -22,6 +22,19 @@ function createScheduler({ list = [], save = () => {}, run, onChange = () => {},
       commit();
       return item;
     },
+    /** Sửa mục chưa đổi được (chờ, lỗi, bỏ lỡ): lưu xong thì chờ chạy lại từ đầu. */
+    update(id, { task, at, state }) {
+      const item = all.find(s => s.id === id);
+      if (!item || item.status === 'running' || item.status === 'done') throw new Error('locked');
+      if (!task?.id || !state) throw new Error('missing');
+      if (!(at > now())) throw new Error('past');
+      if (all.some(s => s !== item && s.status === 'pending' && s.taskId === task.id && s.at === at && s.state === state)) throw new Error('duplicate');
+      Object.assign(item, { taskId: task.id, key: task.key, summary: task.summary || '', project: task.project || '', state, at, status: 'pending' });
+      delete item.error; delete item.note; delete item.late; delete item.doneAt;
+      all.sort((a, b) => a.at - b.at);
+      commit();
+      return item;
+    },
     remove(id) {
       const n = all.length;
       all = all.filter(s => s.id !== id || s.status === 'running');
@@ -39,6 +52,8 @@ function createScheduler({ list = [], save = () => {}, run, onChange = () => {},
       const finished = [];
       try {
         for (const s of all.filter(x => x.status === 'pending' && x.at <= now()).sort((a, b) => a.at - b.at)) {
+          // trong lúc chờ mục trước chạy, mục này có thể đã bị huỷ hoặc dời giờ
+          if (!all.includes(s) || s.status !== 'pending' || s.at > now()) continue;
           if (now() - s.at > LATE_OK_MS) { s.status = 'missed'; s.doneAt = now(); finished.push(s); continue; }
           s.status = 'running';
           try {

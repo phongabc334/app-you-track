@@ -32,5 +32,13 @@ const { createScheduler, LATE_OK_MS } = require('../../src/scheduler');
   assert.deepStrictEqual(r.map(x => x.status).sort(), ['done', 'missed']); assert.deepStrictEqual(calls, ['A-8→Closed']); assert(r.find(x => x.key === 'A-8').late, 'đánh dấu chạy trễ');
   // dọn mục cũ sau 7 ngày
   t += 8 * 864e5; assert.strictEqual(s2.list().length, 0); s2.add({ task: task(5), at: t + 1e3, state: 'Closed' }); s2.clearFinished(); assert.strictEqual(s2.list().length, 1, 'xoá mục đã xong không đụng mục chờ');
+  // sửa hẹn giờ
+  const s3 = mk(); const e1 = s3.add({ task: task(6), at: t + 10e3, state: 'Closed' });
+  assert.throws(() => s3.update(e1.id, { task: task(6), at: t - 1, state: 'Closed' }), /past/);
+  s3.update(e1.id, { task: task(7), at: t + 60e3, state: 'Testing' }); assert.strictEqual(s3.list().length, 1);
+  t += 20e3; assert.deepStrictEqual(await s3.tick(), [], 'đã dời giờ thì chưa chạy');
+  t += 41e3; fail = true; await s3.tick(); fail = false;
+  s3.update(e1.id, { task: task(7), at: t + 1e3, state: 'Testing' }); assert.strictEqual(s3.list()[0].status, 'pending'); assert.strictEqual(s3.list()[0].error, undefined, 'mục lỗi sửa xong chờ chạy lại');
+  t += 2e3; await s3.tick(); assert.throws(() => s3.update(e1.id, { task: task(7), at: t + 1e3, state: 'Closed' }), /locked/, 'đã đổi rồi thì không sửa');
   console.log('✅ hẹn giờ đạt');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -58,6 +58,7 @@ contextBridge.exposeInMainWorld('api', {
   openUrl: call('open:url'),
   schedList: call('sched:list'),
   schedAdd: call('sched:add'),
+  schedEdit: call('sched:edit'),
   schedRemove: call('sched:remove'),
   schedClearDone: call('sched:clearDone'),
   onSched: cb => ipcRenderer.on('sched:update', (_e, l) => cb(l)),

@@ -155,7 +155,9 @@ body.compact form { gap:8px; padding:14px; }
 #tab-settings[hidden] { display:none !important; }
 .setnav { display:grid; gap:4px; position:sticky; top:8px; }
 .setnav button { text-align:left; padding:8px 12px; }
-.sset { display:grid; gap:12px; }
+.sset { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }   /* minmax: nội dung dài không đẩy cột ra ngoài khung */
+.sset .grid { grid-template-columns:minmax(0,2fr) minmax(0,1fr); }
+.sset select { width:100%; min-width:0; text-overflow:ellipsis; }
 #set-form { max-width:620px; width:100%; margin:0; }
 .setfoot { position:sticky; bottom:0; background:var(--card); padding-top:8px; border-top:1px solid var(--bd); }
 
@@ -251,12 +253,13 @@ select.state { color:var(--c); background-color:var(--cb); border-color:var(--cl
 .pgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:10px; }
 .pgrid .cell small { color:var(--mute); display:block; margin-bottom:2px; }
 .subopts { margin:2px 0 8px 26px; padding-left:10px; border-left:2px solid var(--bd); display:grid; gap:4px; }
-.subopts #sc-list { list-style:none; padding:0; margin:6px 0; display:grid; gap:6px; }
+#sc-list { list-style:none; padding:0; margin:6px 0; display:grid; gap:6px; }
 #sc-list li.sc { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 10px; border:1px solid var(--bd); border-radius:8px; background:var(--card); }
-#sc-list .sc-info { flex:1; min-width:220px; display:flex; flex-direction:column; }
+#sc-list .sc-info { flex:1 1 220px; min-width:0; display:flex; flex-direction:column; overflow-wrap:anywhere; }
 #sc-list .sc-info small { color:var(--mut); }
 #sc-list li.sc.done, #sc-list li.sc.missed { opacity:.8; }
 #sc-list .err { color:var(--red); }
+#sc-list li.sc.editing { border-color:var(--pri); }
 .chips { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); }
 .chips { display:flex; flex-wrap:wrap; gap:4px; }
 .chip { background:var(--soft2); border-radius:12px; padding:2px 4px 2px 10px; font-size:.9em; }

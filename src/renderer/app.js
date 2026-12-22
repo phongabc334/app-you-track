@@ -1315,7 +1315,12 @@ $('#p-form').onsubmit = async e => {
 let schedules = [];
 const pad2 = n => String(n).padStart(2, '0');
 const toLocalInput = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
-const scTask = () => data.tasks.find(t => t.id === $('#sc-task').value);
+let scEditing = null; // mục đang sửa (bản chụp lúc bấm Sửa)
+// task của mục đang sửa có thể không còn trong danh sách (đã đóng, không còn được giao): dùng thông tin đã lưu trong mục
+const scTask = () => {
+  const id = $('#sc-task').value;
+  return data.tasks.find(t => t.id === id) || (scEditing?.taskId === id ? { id, key: scEditing.key, summary: scEditing.summary, project: scEditing.project } : undefined);
+};
 
 async function loadScStates() {
   const t = scTask(), sel = $('#sc-state');
@@ -1323,14 +1328,31 @@ async function loadScStates() {
   if (!t) return;
   try {
     const list = await api.taskStates(t.id, t.project);
-    sel.replaceChildren(...list.filter(s => s !== t.state).map(s => new Option(s, s)));
+    const keep = scEditing?.taskId === t.id ? scEditing.state : ''; // đang sửa: giữ trạng thái đã hẹn
+    sel.replaceChildren(...list.filter(s => s !== t.state || s === keep).map(s => new Option(s, s)));
+    if (list.includes(keep)) sel.value = keep;
   } catch (e) { $('#sc-msg').textContent = tr('common.error', clean(e)); }
 }
-function openSchedule() {
+function fillScTasks(value) {
   const sel = $('#sc-task'), keep = sel.value;
   const open = data.tasks.filter(t => !t.resolved);
   sel.replaceChildren(...open.map(t => new Option(t.key + ' — ' + t.summary + ' [' + t.state + ']', t.id)));
-  if (open.some(t => t.id === keep)) sel.value = keep;
+  if (scEditing && !open.some(t => t.id === scEditing.taskId)) sel.add(new Option(scEditing.key + ' — ' + scEditing.summary, scEditing.taskId));
+  if ([...sel.options].some(o => o.value === value)) sel.value = value;
+}
+function setScEditing(s) {
+  scEditing = s ? { ...s } : null;
+  $('#sc-add').textContent = tr(s ? 'sched.save' : 'sched.add');
+  $('#sc-cancel-edit').hidden = !s;
+  fillScTasks(s ? s.taskId : $('#sc-task').value);
+  $('#sc-time').value = toLocalInput(s ? s.at : Math.ceil((Date.now() + 36e5) / 36e5) * 36e5);
+  $('#sc-msg').textContent = '';
+  loadScStates();
+  renderSchedules();
+}
+function openSchedule() {
+  if (scEditing) setScEditing(null);
+  fillScTasks($('#sc-task').value);
   if (!$('#sc-time').value) $('#sc-time').value = toLocalInput(Math.ceil((Date.now() + 36e5) / 36e5) * 36e5);
   $('#sc-msg').textContent = '';
   loadScStates();
@@ -1340,7 +1362,7 @@ function renderSchedules() {
   const ul = $('#sc-list');
   const when = ms => new Date(ms).toLocaleString(I18n.locale(), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   ul.replaceChildren(...schedules.map(s => {
-    const li = el('li', 'sc ' + s.status);
+    const li = el('li', 'sc ' + s.status + (s.id === scEditing?.id ? ' editing' : ''));
     const info = el('div', 'sc-info');
     info.append(el('b', '', s.key), el('span', '', ' ' + s.summary), el('small', '', tr('sched.line', s.state, when(s.at))));
     const st = el('span', 'badge ' + (s.status === 'done' ? 'ok' : s.status === 'failed' || s.status === 'missed' ? 'over' : ''), ({ pending: tr('sched.st.pending'), running: tr('sched.st.running'), done: tr('sched.st.done'), failed: tr('sched.st.failed'), missed: tr('sched.st.missed') })[s.status]);
@@ -1348,6 +1370,12 @@ function renderSchedules() {
     li.append(info, st);
     if (s.status === 'done' && s.note) li.append(el('small', '', s.note));
     if (s.status === 'failed') li.append(el('small', 'err', s.error || ''));
+    if (s.status !== 'done' && s.status !== 'running') {
+      const b = el('button', '', tr('sched.edit'));
+      b.type = 'button';
+      b.onclick = () => { setScEditing(s); $('#sc-task').scrollIntoView({ block: 'center' }); };
+      li.append(b);
+    }
     if (s.status === 'pending') {
       const b = el('button', '', tr('common.cancel'));
       b.type = 'button';
@@ -1366,9 +1394,19 @@ $('#sc-add').onclick = async () => {
   if (!(at > Date.now())) { msg.textContent = tr('sched.errPast'); return; }
   if (isResolvedName(state) && !confirm(tr('sched.confirmResolve', t.key, state))) return;
   try {
-    await api.schedAdd({ taskId: t.id, key: t.key, summary: t.summary, project: t.project, state, at });
-    msg.textContent = tr('sched.added', t.key, state, new Date(at).toLocaleString(I18n.locale()));
+    const d = { taskId: t.id, key: t.key, summary: t.summary, project: t.project, state, at };
+    const edited = scEditing;
+    if (edited) { await api.schedEdit(edited.id, d); setScEditing(null); }
+    else await api.schedAdd(d);
+    msg.textContent = tr(edited ? 'sched.saved' : 'sched.added', t.key, state, new Date(at).toLocaleString(I18n.locale()));
   } catch (e) { msg.textContent = /duplicate/.test(e.message) ? tr('sched.errDup') : tr('common.error', clean(e)); }
 };
+$('#sc-cancel-edit').onclick = () => setScEditing(null);
 $('#sc-clear').onclick = () => api.schedClearDone();
-api.onSched(l => { schedules = l; renderSchedules(); });
+api.onSched(l => {
+  schedules = l;
+  // mục đang sửa bị huỷ hoặc đã đến giờ chạy thì thoát chế độ sửa
+  const cur = scEditing && l.find(s => s.id === scEditing.id);
+  if (scEditing && (!cur || cur.status === 'done' || cur.status === 'running')) setScEditing(null);
+  else renderSchedules();
+});

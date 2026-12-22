@@ -489,6 +489,7 @@ ipcMain.handle('notifs:read', (_e, ids) => history.read(ids));
 ipcMain.handle('notifs:clear', () => history.clear());
 ipcMain.handle('sched:list', () => scheduler.list());
 ipcMain.handle('sched:add', (_e, d) => scheduler.add({ task: { id: d.taskId, key: d.key, summary: d.summary, project: d.project }, at: d.at, state: d.state }));
+ipcMain.handle('sched:edit', (_e, id, d) => scheduler.update(id, { task: { id: d.taskId, key: d.key, summary: d.summary, project: d.project }, at: d.at, state: d.state }));
 ipcMain.handle('sched:remove', (_e, id) => scheduler.remove(id));
 ipcMain.handle('sched:clearDone', () => scheduler.clearFinished());
 ipcMain.handle('states:list', async () => {
