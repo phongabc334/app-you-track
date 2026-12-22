@@ -253,6 +253,8 @@
   'detail.linksClosed': '{0}/{1} closed',
   'detail.openLinked': 'Open {0} (hold Ctrl to open on the web)',
   'detail.noDescription': '(No description)',
+  'detail.attachments': 'Attachments',
+  'detail.openFile': 'Open {0} in the browser',
   'detail.noComments': 'No comments yet.',
   'detail.commentRequired': 'Please enter a comment.',
   'detail.send': 'Send',

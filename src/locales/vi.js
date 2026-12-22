@@ -253,6 +253,8 @@
   'detail.linksClosed': '{0}/{1} đã đóng',
   'detail.openLinked': 'Mở chi tiết {0} (giữ Ctrl để mở trên web)',
   'detail.noDescription': '(Không có mô tả)',
+  'detail.attachments': 'Đính kèm',
+  'detail.openFile': 'Mở {0} bằng trình duyệt',
   'detail.noComments': 'Chưa có comment.',
   'detail.commentRequired': 'Hãy nhập nội dung comment.',
   'detail.send': 'Gửi',

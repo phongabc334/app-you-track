@@ -439,12 +439,32 @@ async function loadDetail(toEnd = false) {
     }
     detailFiles = [...(d.attachments || []), ...(d.comments || []).flatMap(c => c.attachments || [])];
     if (d.description) Ed.renderInto($('#d-desc'), d.description); else $('#d-desc').innerHTML = '<p class="muted">' + tr('detail.noDescription') + '</p>';
+    renderAttachments(d);
     const first = shownId !== id;
     shownId = id;
     renderComments((d.comments || []).filter(c => !c.deleted).sort((a, b) => a.created - b.created), first || toEnd);
     const h = await hist;
     if (id === detailId) renderHistory(h.list.filter(x => !AUTO_FIELDS.test(x.field)), h.error, first);
   } catch (e) { $('#d-meta').replaceChildren(el('small', '', tr('common.error', clean(e)))); }
+}
+// File đính kèm của task mà mô tả chưa chèn vào (vd. ảnh tải lên ở web): ảnh hiện hình nhỏ, bấm phóng to; file khác mở bằng trình duyệt
+function renderAttachments(d) {
+  const used = new Set([...(d.description || '').matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)].map(m => { try { return decodeURIComponent(m[1]); } catch { return m[1]; } }));
+  const files = (d.attachments || []).filter(f => f.url && !used.has(f.name));
+  $('#d-att').hidden = !files.length;
+  $('#d-att-count').textContent = files.length || '';
+  $('#d-files').replaceChildren(...files.map(f => {
+    if (/^image\//.test(f.mimeType || '')) {
+      const img = el('img', 'md-img');
+      img.dataset.src = f.url; img.alt = f.name; img.title = f.name;
+      return img;
+    }
+    const a = el('a', 'file-chip', '📎 ' + f.name);
+    a.href = new URL(f.url, (settings.baseUrl || '').replace(/\/*$/, '/')).href;
+    a.title = tr('detail.openFile', f.name);
+    return a;
+  }));
+  Ed.hydrate($('#d-files'));
 }
 $('#d-close').onclick = () => $('#detail').close();
 $('#d-back').onclick = () => { const prev = detailStack.pop(); if (prev) openDetail(prev); };

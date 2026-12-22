@@ -24,10 +24,12 @@ if (process.env.MANY) ['Vũ Yến', 'Lê Phong', 'Hoàng Bách', 'Ngô Hải', '
 const P = { WEB: 'Website', APP: 'App khách hàng', API: 'Cổng API' };
 const ref = i => ({ id: '2-' + i.n, idReadable: i.key, summary: i.summary, resolved: i.resolved || null });
 const LONG = 'Các bước tái hiện:\n\n1. Thực hiện chat với một câu hỏi có chi phí lớn hơn mức hiện tại\n2. Kiểm tra kết quả và số dư sau khi thực hiện\n\nKết quả thực tế:\n\n- Hệ thống vẫn cho phép thực hiện thành công\n- Số dư chuyển sang giá trị âm\n\nKết quả mong muốn:\n\n- Hệ thống từ chối yêu cầu và hiển thị thông báo lỗi phù hợp\n- Số dư được giữ ở mức 0\n\n(Kèm ảnh/video nếu có)';
+// task số 2 có ảnh đính kèm không chèn trong mô tả (như ảnh tải lên ở web) + một file không phải ảnh
+const ATT = ['#e74c3c', '#2e86de', '#27ae60'].map((c, k) => ({ id: 'a' + k, name: `ảnh-${k}.png`, url: `/api/files/a${k}?sign=x&c=${encodeURIComponent(c)}`, mimeType: 'image/png' })).concat([{ id: 'a9', name: 'log.txt', url: '/api/files/a9?sign=x', mimeType: 'text/plain' }]);
 const EXTRA = [['Priority', 'Normal'], ['QA phụ trách', 'Trần Bình'], ['Mức độ lỗi', 'Cao'], ['Môi trường lỗi', 'Kiểm thử'], ['Tình trạng hạn', 'Sắp đến hạn']].map(([name, v]) => ({ $type: 'SingleEnumIssueCustomField', name, value: { name: v } }));
 const out = i => {
   const p = i.key.split('-')[0], kids = db.filter(x => x.parent === i.key), par = db.find(x => x.key === i.parent);
-  return { ...ref(i), created: now - 99 * H, updated: i.updated || now, description: i.n === 2 ? LONG : '**Mục tiêu:** thử', comments: [], attachments: [], project: { id: p, shortName: p, name: P[p] }, reporter: { login: 'demo', fullName: U.demo },
+  return { ...ref(i), created: now - 99 * H, updated: i.updated || now, description: i.n === 2 ? LONG : '**Mục tiêu:** thử', comments: [], attachments: i.n === 2 ? ATT : [], project: { id: p, shortName: p, name: P[p] }, reporter: { login: 'demo', fullName: U.demo },
     links: [...(kids.length ? [{ direction: 'OUTWARD', linkType: { name: 'Subtask', sourceToTarget: 'parent for', targetToSource: 'subtask of' }, issues: kids.map(ref) }] : []), ...(par ? [{ direction: 'INWARD', linkType: { name: 'Subtask', sourceToTarget: 'parent for', targetToSource: 'subtask of' }, issues: [ref(par)] }] : [])],
     customFields: [
       { $type: 'StateIssueCustomField', name: 'Trạng thái', value: { name: i.state }, projectCustomField: { bundle: { values: STATES[p].map(name => ({ name })) } } },
@@ -76,6 +78,11 @@ http.createServer((q, r) => {
     console.log(q.method, p, query, q.method === 'POST' ? b.slice(0, 200) : '');
     if (p === '/api/users/1-1/profiles/avatar' && q.method === 'POST') { lastAvatar = JSON.parse(b); return send({ type: lastAvatar.type }); }
     if (p === '/api/__last-avatar') return send(lastAvatar || {});
+    if (p.startsWith('/api/files/')) { // ảnh SVG màu theo tham số c (khai báo image/png chỉ để giống thật cũng được: app đọc content-type)
+      const c = new URL(q.url, 'http://x').searchParams.get('c') || '#888';
+      r.setHeader('content-type', 'image/svg+xml');
+      return r.end(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500"><rect width="800" height="500" fill="${c}"/><text x="40" y="260" font-size="60" fill="#fff">${p}</text></svg>`);
+    }
     if (p === '/api/users/me') return send({ id: '1-1', login: 'demo', fullName: U.demo });
     if (p === '/api/users/me/drafts') return send({ id: 'draft', description: '**Mục tiêu:**\n**Việc cần làm:**\n- \n**Tiêu chí hoàn thành:**\n- \n**Tài liệu, link liên quan:**' });
     if (p === '/api/last-create') return send(lastCreate);

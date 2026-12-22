@@ -133,6 +133,14 @@ input.w2 { width:140px; }
 .md img.md-img { max-width:100%; height:auto; border-radius:6px; border:1px solid var(--bd); cursor:zoom-in; }
 .md img.md-img.loading, .ed-vis img.md-img.loading { min-width:120px; min-height:60px; background:var(--soft); }
 .md img.md-img.broken, .ed-vis img.md-img.broken { min-width:80px; min-height:40px; background:var(--red-bg); }
+/* File đính kèm của task (không chèn trong mô tả): ảnh dạng hình nhỏ, bấm để phóng to */
+#d-att { flex:none; }
+#d-att h4 { margin:10px 0 6px; }
+.d-files { display:flex; flex-wrap:wrap; gap:8px; max-height:220px; overflow:auto; }
+.d-files img.md-img { height:96px; width:auto; max-width:180px; object-fit:cover; background:var(--soft); }
+.d-files img.md-img.loading { min-width:96px; min-height:96px; }
+.d-files a.file-chip { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border:1px solid var(--bd); border-radius:14px; background:var(--soft); color:var(--tx); text-decoration:none; font-size:.9em; align-self:center; }
+.d-files a.file-chip:hover { border-color:var(--pri); }
 
 /* ---- Chế độ gọn ---- */
 body.compact li.task { padding:5px 10px; gap:8px; }
