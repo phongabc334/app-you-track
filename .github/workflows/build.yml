@@ -2,11 +2,43 @@ name: Build & Release
 on:
   workflow_dispatch:
   push:
-    tags: ['v*']
+    branches: [main]   # code mới trên main: build; nếu version trong package.json là số mới thì tự tạo tag + Release
+    tags: ['v*']       # đẩy tag bằng tay (hoặc release.bat) vẫn phát hành như cũ
 permissions:
   contents: write
 jobs:
+  # Quyết định lần chạy này làm gì:
+  #  - tag v*            : build + phát hành đúng tag đó
+  #  - push main         : commit đã có tag v* (release.bat đẩy cả main lẫn tag) -> bỏ qua, để lần chạy theo tag lo;
+  #                        version chưa có tag -> build + phát hành v<version>; version đã có tag -> chỉ build để kiểm tra
+  #  - chạy tay          : chỉ build
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.d.outputs.build }}
+      release: ${{ steps.d.outputs.release }}
+      tag: ${{ steps.d.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: d
+        run: |
+          V=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "build=true" >> $GITHUB_OUTPUT; echo "release=true" >> $GITHUB_OUTPUT; echo "tag=$GITHUB_REF_NAME" >> $GITHUB_OUTPUT
+          elif [ "$GITHUB_EVENT_NAME" = push ] && git tag --points-at HEAD | grep -q '^v'; then
+            echo "Commit đã có tag $(git tag --points-at HEAD | grep '^v'): lần chạy theo tag sẽ build và phát hành."
+            echo "build=false" >> $GITHUB_OUTPUT; echo "release=false" >> $GITHUB_OUTPUT
+          elif [ "$GITHUB_EVENT_NAME" = push ] && ! git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then
+            echo "Version mới $V: sẽ tạo tag v$V và Release."
+            echo "build=true" >> $GITHUB_OUTPUT; echo "release=true" >> $GITHUB_OUTPUT; echo "tag=v$V" >> $GITHUB_OUTPUT
+          else
+            echo "Version $V đã phát hành (hoặc chạy tay): chỉ build để kiểm tra, không tạo Release."
+            echo "build=true" >> $GITHUB_OUTPUT; echo "release=false" >> $GITHUB_OUTPUT
+          fi
   build:
+    needs: prep
+    if: needs.prep.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -34,14 +66,14 @@ jobs:
             dist/*.dmg
             dist/*.zip
   release:
-    # Chỉ tạo Release khi đẩy tag (vd: v1.0.0); chạy tay thì chỉ có artifacts.
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    # Chỉ tạo Release khi prep quyết định (tag mới); còn lại chỉ có artifacts để tải về kiểm tra.
+    if: needs.prep.outputs.release == 'true'
+    needs: [prep, build]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ needs.prep.outputs.tag }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -58,4 +90,5 @@ jobs:
           Bản chưa ký số: Windows SmartScreen chọn *More info → Run anyway*; macOS lần đầu mở bằng chuột phải → *Open*.
           NOTES
           gh release delete "$TAG" --repo "$REPO" --yes || true
-          gh release create "$TAG" release/* --repo "$REPO" --title "YouTrack Desktop $TAG" --notes-file notes.md
+          # --target: khi chạy từ main, tag chưa có -> gh tạo tag trỏ vào đúng commit vừa build
+          gh release create "$TAG" release/* --repo "$REPO" --target "$GITHUB_SHA" --title "YouTrack Desktop $TAG" --notes-file notes.md
