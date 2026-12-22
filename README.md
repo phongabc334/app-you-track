@@ -9,6 +9,7 @@
 | Hệ điều hành | File cần tải |
 | --- | --- |
 | Windows 10/11 | `YouTrack-Desktop-Setup-x.y.z.exe` |
+| Ubuntu (64-bit) | `YouTrack-Desktop-x.y.z-amd64.deb` |
 
 ## Tính năng
 

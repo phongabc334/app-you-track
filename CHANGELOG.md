@@ -1,0 +1,12 @@
+# Có gì mới
+
+Mỗi bản một mục `## <version>`. CI đưa mục này vào ghi chú Release, app hiện lại ở Cài đặt → Cập nhật.
+Thêm mục mới trước khi tăng version trong package.json.
+
+## 1.0.26
+- Có bản cho Ubuntu (.deb), tự cập nhật khi có bản mới.
+- Cài đặt → Cập nhật giới thiệu nội dung mới của bản cập nhật.
+
+## 1.0.25
+- Tab Hẹn giờ không còn vỡ giao diện khi tên task dài.
+- Sửa được hẹn giờ đang chờ, bị lỗi hoặc bỏ lỡ.

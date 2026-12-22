@@ -106,6 +106,18 @@ function notifyScheduleResult(s) {
 }
 let seen = null;   // ảnh chụp để phát hiện task/comment/mention mới
 
+// Tự khởi động cùng máy. Electron không hỗ trợ setLoginItemSettings trên Linux nên ghi file autostart theo chuẩn XDG.
+function setAutoStart(on) {
+  if (process.platform !== 'linux') return app.setLoginItemSettings({ openAtLogin: on });
+  const file = path.join(app.getPath('appData'), 'autostart', 'youtrack-desktop.desktop');
+  try {
+    if (!on) return fs.rmSync(file, { force: true });
+    if (!app.isPackaged) return; // chạy từ mã nguồn thì không đăng ký
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=YouTrack Desktop\nExec="${process.execPath}"\nIcon=youtrack-desktop\nTerminal=false\n`);
+  } catch (e) { log.warn('autostart', 'Không đặt được tự khởi động: ' + e.message); }
+}
+
 const client = () => new YouTrack({
   baseUrl: cfg.baseUrl, token: store.getToken(cfg), dueField: cfg.dueField, stateField: cfg.stateField, dueTime: '17:30',
 });
@@ -370,7 +382,7 @@ ipcMain.handle('settings:save', async (_e, input) => {
   if (token) store.setToken(cfg, token);
   store.save(cfg);
   me = null; statesCache = null; projStatesCache.clear(); dueChecked = false;
-  app.setLoginItemSettings({ openAtLogin: !!cfg.autoStart });
+  setAutoStart(!!cfg.autoStart);
   schedule();
   live?.restart();
   await refresh({ silent: true });
@@ -412,7 +424,8 @@ ipcMain.handle('tasks:create', async (_e, data) => {
 });
 ipcMain.on('ui:lang', e => { e.returnValue = I18n.lang(); });
 ipcMain.handle('ui:save', (_e, ui) => { cfg.ui = { ...cfg.ui, ...ui }; store.save(cfg); setLang(cfg.ui.lang); if (alertWin && !alertWin.isDestroyed() && alertReady) sendAlerts(); return cfg.ui; });
-ipcMain.handle('update:state', () => ({ ...updater.getState(), auto: updater.isAuto() }));
+ipcMain.handle('update:state', () => ({ ...updater.getState(), auto: updater.isAuto(), needsPassword: updater.needsPassword() }));
+ipcMain.handle('update:notes', (_e, v) => updater.notes(String(v)));
 ipcMain.handle('update:check', () => updater.check());
 ipcMain.handle('update:install', () => updater.install());
 ipcMain.handle('update:download', () => updater.openDownload());

@@ -161,6 +161,9 @@ body.compact form { gap:8px; padding:14px; }
 #set-form { max-width:620px; width:100%; margin:0; }
 .setfoot { position:sticky; bottom:0; background:var(--card); padding-top:8px; border-top:1px solid var(--bd); }
 
+#upd-notes h4 { margin:4px 0 6px; }
+#upd-notes div { white-space:pre-wrap; overflow-wrap:anywhere; }
+
 /* ---- Giao diện ---- */
 .seg { display:flex; flex-wrap:wrap; gap:6px; }
 .seg button.on { background:var(--pri); color:#fff; border-color:var(--pri); }

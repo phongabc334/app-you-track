@@ -105,7 +105,7 @@
   'settings.stateField': 'Tên field trạng thái',
   'settings.doneState': 'Trạng thái khi bấm “Hoàn thành” (để trống = tự chọn trạng thái đã giải quyết)',
   'settings.startup': 'Khởi động',
-  'settings.autoStart': 'Tự khởi động cùng Windows',
+  'settings.autoStart': 'Tự khởi động cùng máy',
   'settings.cycle': 'Chu kỳ & giờ làm việc',
   'settings.workHoursHelp': 'Giờ làm việc theo quy định: T2–T6, 8h15–12h00 và 13h15–17h30. App chỉ nhắc trong khung giờ này.',
   'settings.checkEvery': 'Kiểm tra mỗi (phút)',
@@ -168,6 +168,7 @@
   'ui.language': 'Ngôn ngữ / Language',
 
   // cập nhật ứng dụng
+  'update.whatsNew': 'Có gì mới ở bản {0}',
   'update.title': 'Cập nhật ứng dụng',
   'update.auto': 'Tự kiểm tra bản mới (khi mở app và mỗi 4 giờ)',
   'update.checkNow': 'Kiểm tra cập nhật ngay',
@@ -180,6 +181,7 @@
   'update.restart': 'Khởi động lại để cập nhật',
   'update.download': 'Tải bản mới',
   'update.helpAuto': 'Bản mới được tải ngầm; bạn chỉ cần bấm "Khởi động lại để cập nhật". Đang dùng phiên bản {0}.',
+  'update.helpDeb': 'Bản mới được tải ngầm; bấm "Khởi động lại để cập nhật" rồi nhập mật khẩu máy để cài. Đang dùng phiên bản {0}.',
   'update.helpManual': 'Trên hệ điều hành này app chưa tự cài được bản mới (app chưa ký số): app báo khi có bản mới và mở trang tải. Đang dùng phiên bản {0}.',
 
   // nhật ký

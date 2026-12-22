@@ -168,6 +168,7 @@
   'ui.language': 'Ngôn ngữ / Language',
 
   // cập nhật ứng dụng
+  'update.whatsNew': 'What\'s new in {0}',
   'update.title': 'App updates',
   'update.auto': 'Check for updates automatically (at startup and every 4 hours)',
   'update.checkNow': 'Check for updates now',
@@ -180,6 +181,7 @@
   'update.restart': 'Restart to update',
   'update.download': 'Download update',
   'update.helpAuto': 'Updates download in the background; just press "Restart to update". Current version: {0}.',
+  'update.helpDeb': 'Updates download in the background; press "Restart to update", then enter your computer password to install. Current version: {0}.',
   'update.helpManual': 'The app cannot install updates by itself on this system (it is not signed): it tells you about a new version and opens the download page. Current version: {0}.',
 
   // nhật ký

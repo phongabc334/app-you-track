@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('api', {
   getMe: call('me:get'),
   saveUi: call('ui:save'),
   updateState: call('update:state'),
+  updateNotes: call('update:notes'),
   updateCheck: call('update:check'),
   updateInstall: call('update:install'),
   updateDownload: call('update:download'),

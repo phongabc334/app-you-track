@@ -47,6 +47,8 @@ jobs:
             script: dist
           - os: macos-latest   # bản Mac: file .zip để app tự cập nhật, .dmg để cài lần đầu
             script: dist:mac
+          - os: ubuntu-latest   # bản Ubuntu: file .deb (app tự cập nhật qua latest-linux.yml)
+            script: dist:linux
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -65,6 +67,8 @@ jobs:
             dist/latest.yml
             dist/*.dmg
             dist/*.zip
+            dist/*.deb
+            dist/latest-linux.yml
   release:
     # Chỉ tạo Release khi prep quyết định (tag mới); còn lại chỉ có artifacts để tải về kiểm tra.
     if: needs.prep.outputs.release == 'true'
@@ -75,6 +79,7 @@ jobs:
       REPO: ${{ github.repository }}
       TAG: ${{ needs.prep.outputs.tag }}
     steps:
+      - uses: actions/checkout@v4   # lấy CHANGELOG.md; phải đứng trước bước tải artifact vì checkout dọn thư mục
       - uses: actions/download-artifact@v4
         with:
           path: release
@@ -82,10 +87,15 @@ jobs:
       - name: Create release
         run: |
           ls -la release
-          cat > notes.md <<'NOTES'
+          # mục "## <version>" trong CHANGELOG.md thành phần "Có gì mới" (app đọc đúng tiêu đề này)
+          awk -v v="${TAG#v}" '{ sub(/\r$/, "") } /^## / { on = ($2 == v); next } on && NF' CHANGELOG.md > changes.md
+          : > notes.md
+          if [ -s changes.md ]; then { echo "## Có gì mới"; cat changes.md; echo; } >> notes.md; fi
+          cat >> notes.md <<'NOTES'
           ## Tải về
           - **Windows**: `YouTrack-Desktop-Setup-*.exe`
           - **macOS**: `YouTrack-Desktop-*-arm64.dmg` (chip Apple M) hoặc `YouTrack-Desktop-*-x64.dmg` (Intel). Các file `.zip` để app trên Mac tự cập nhật.
+          - **Ubuntu**: `YouTrack-Desktop-*-amd64.deb`, cài bằng `sudo apt install ./<tên file>.deb`.
 
           Bản chưa ký số: Windows SmartScreen chọn *More info → Run anyway*; macOS lần đầu mở bằng chuột phải → *Open*.
           NOTES

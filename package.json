@@ -1,13 +1,15 @@
 {
   "name": "youtrack-desktop",
-  "version": "1.0.25",
+  "version": "1.0.26",
+  "homepage": "https://github.com/phongabc334/app-you-track",
   "description": "Ứng dụng (Windows/macOS) quản lý task YouTrack kèm nhắc nhở deadline",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
     "icon": "node scripts/make-icon.js",
     "dist": "electron-builder --win nsis --publish never",
-    "dist:mac": "electron-builder --mac --arm64 --x64 --publish never"
+    "dist:mac": "electron-builder --mac --arm64 --x64 --publish never",
+    "dist:linux": "electron-builder --linux deb --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^33.0.0",
@@ -47,6 +49,23 @@
       "identity": null,
       "hardenedRuntime": false,
       "artifactName": "YouTrack-Desktop-${version}-${arch}.${ext}"
+    },
+    "linux": {
+      "icon": "scripts/linux/icons",
+      "category": "Office",
+      "description": "Quản lý task YouTrack kèm nhắc nhở deadline",
+      "target": "deb",
+      "executableName": "youtrack-desktop",
+      "maintainer": "phongabc334 <phongabc334@users.noreply.github.com>",
+      "synopsis": "Quản lý task YouTrack kèm nhắc nhở deadline",
+      "desktop": {
+        "StartupWMClass": "youtrack-desktop"
+      },
+      "artifactName": "YouTrack-Desktop-${version}-${arch}.${ext}"
+    },
+    "deb": {
+      "afterInstall": "scripts/linux/after-install.sh",
+      "afterRemove": "scripts/linux/after-remove.sh"
     },
     "dmg": {
       "sign": false

@@ -1071,6 +1071,18 @@ window.addEventListener('error', e => api.logClient('error', 'JS error: ' + e.me
 window.addEventListener('unhandledrejection', e => api.logClient('error', 'Promise lỗi: ' + (e.reason?.message || e.reason)));
 
 // ---------- Cập nhật ----------
+let notesFor = '';
+async function showNotes(version) { // "Có gì mới" của bản sắp cập nhật; chưa có bản mới thì của bản đang dùng
+  if (!version || version === notesFor) return;
+  notesFor = version;
+  $('#upd-notes').hidden = true;
+  const text = await api.updateNotes(version);
+  if (notesFor !== version) return;
+  if (!text) { notesFor = ''; return; } // lần sau thử lại
+  $('#upd-notes h4').textContent = tr('update.whatsNew', version);
+  $('#upd-notes div').textContent = text; // chữ thuần: nội dung lấy từ mạng, không chèn HTML
+  $('#upd-notes').hidden = false;
+}
 function showUpdate(s) {
   const bar = $('#update-bar'), btn = $('#update-btn'), txt = $('#update-text');
   const info = {
@@ -1079,6 +1091,7 @@ function showUpdate(s) {
     ready: tr('update.ready', s.version), error: tr('update.error', s.error || ''),
   }[s.status] || '';
   $('#upd-info').textContent = info;
+  showNotes(s.version || s.current);
   const show = ['available', 'downloading', 'ready'].includes(s.status) && $('#update-bar').dataset.hide !== s.version + s.status;
   bar.hidden = !show;
   btn.hidden = s.status === 'downloading';
@@ -1092,7 +1105,7 @@ api.onOpenTask(t => { $('header nav button[data-tab=tasks]').click(); openDetail
 api.updateState().then(s => {
   showUpdate(s);
   $('#upd-help').textContent = s.auto
-    ? tr('update.helpAuto', s.current)
+    ? tr(s.needsPassword ? 'update.helpDeb' : 'update.helpAuto', s.current)
     : tr('update.helpManual', s.current);
 });
 $('#upd-check').onclick = () => api.updateCheck();

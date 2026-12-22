@@ -2,6 +2,7 @@
 // - Windows (bản đã cài): electron-updater tải bản mới từ GitHub Releases ở nền, bấm "Khởi động lại để cập nhật" là xong.
 // - macOS (bản đã cài trong thư mục ghi được): app chưa ký số nên không dùng được Squirrel.Mac; tự tải file .zip của Release,
 //   giải nén, kiểm tra rồi thay thư mục .app khi người dùng bấm "Khởi động lại để cập nhật" hoặc khi thoát app.
+// - Ubuntu (bản cài từ .deb): electron-updater tải ở nền, bấm nút thì cài bằng dpkg qua pkexec (hệ thống hỏi mật khẩu).
 // - Còn lại (chạy từ mã nguồn, mở thẳng từ DMG, thư mục không ghi được): chỉ kiểm tra bản mới và mở trang tải.
 const { app, shell } = require('electron');
 const fs = require('fs');
@@ -13,10 +14,12 @@ const log = require('./logger');
 const REPO = 'phongabc334/app-you-track';
 let state = { status: 'idle', current: app.getVersion() };
 let send = () => {};
-let auto = null;       // electron-updater (chỉ Windows, bản đã đóng gói)
+let auto = null;       // electron-updater (Windows và bản .deb đã đóng gói)
 let onQuitForInstall = () => {};
 
-const canAuto = () => process.platform === 'win32' && app.isPackaged;
+// electron-builder ghi file package-type vào bản .deb; thiếu nó electron-updater sẽ coi là AppImage
+const isDeb = () => { try { return process.platform === 'linux' && fs.readFileSync(path.join(process.resourcesPath, 'package-type'), 'utf8').trim() === 'deb'; } catch { return false; } };
+const canAuto = () => app.isPackaged && (process.platform === 'win32' || isDeb());
 const API = process.env.YTD_UPDATE_API || `https://api.github.com/repos/${REPO}/releases/latest`; // biến môi trường chỉ để kiểm thử
 const run = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, { maxBuffer: 1 << 20 }, (e, out, err) => (e ? no(new Error((err || e.message).trim())) : ok(out.trim()))));
 
@@ -111,9 +114,24 @@ async function checkViaApi() {
       try { return await macDownload(r, zip); } catch (e) { log.error('update', 'Tự tải bản mới lỗi, chuyển sang tải tay: ' + e.message); }
     }
   }
-  const want = process.platform === 'darwin' ? (process.arch === 'arm64' ? /arm64\.dmg$/ : /x64\.dmg$/) : /\.exe$/;
+  const want = process.platform === 'darwin' ? (process.arch === 'arm64' ? /arm64\.dmg$/ : /x64\.dmg$/) : process.platform === 'linux' ? /\.deb$/ : /\.exe$/;
   const asset = (r.assets || []).find(a => want.test(a.name));
   set({ status: 'available', manual: true, version: r.tag_name.replace(/^v/, ''), url: asset?.browser_download_url || r.html_url, page: r.html_url });
+}
+
+// Phần "Có gì mới" trong ghi chú Release của một phiên bản ('' nếu không có hoặc không lấy được)
+const notesCache = new Map();
+async function notes(version) {
+  if (notesCache.has(version)) return notesCache.get(version);
+  try {
+    const url = process.env.YTD_UPDATE_API || `https://api.github.com/repos/${REPO}/releases/tags/v${encodeURIComponent(version)}`;
+    const res = await fetch(url, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return '';
+    const body = String((await res.json()).body || '').replace(/\r/g, '');
+    const text = (body.split(/^## Có gì mới\n/m)[1] || '').split(/^## /m)[0].trim();
+    notesCache.set(version, text);
+    return text;
+  } catch (e) { log.warn('update', 'Không lấy được ghi chú bản ' + version + ': ' + e.message); return ''; }
 }
 
 let inflight = null;
@@ -139,7 +157,7 @@ function init({ sendState, beforeInstall, getCfg }) {
   if (canAuto()) {
     auto = require('electron-updater').autoUpdater;
     auto.autoDownload = true;
-    auto.autoInstallOnAppQuit = true;
+    auto.autoInstallOnAppQuit = !isDeb(); // .deb cần mật khẩu quản trị: chỉ cài khi người dùng bấm nút, không bật hộp mật khẩu lúc thoát
     auto.logger = { info: m => log.info('updater', String(m)), warn: m => log.warn('updater', String(m)), error: m => log.error('updater', String(m)), debug: () => {} };
     auto.on('update-available', i => set({ status: 'downloading', version: i.version, percent: 0 }));
     auto.on('update-not-available', () => set({ status: 'uptodate' }));
@@ -159,12 +177,21 @@ function init({ sendState, beforeInstall, getCfg }) {
 module.exports = {
   init,
   check,
+  notes,
   getState: () => state,
   install() {
     if (state.status !== 'ready') return;
-    if (auto) { onQuitForInstall(); auto.quitAndInstall(false, true); }
+    if (auto && isDeb()) {
+      // Người dùng có thể hủy hộp mật khẩu: không đánh dấu "đang thoát" trước (before-quit tự lo khi cài xong),
+      // và cài lỗi thì giữ lại nút để bấm lại.
+      const { version } = state;
+      auto.quitAndInstall(false, true);
+      if (state.status === 'error') set({ status: 'ready', version });
+    }
+    else if (auto) { onQuitForInstall(); auto.quitAndInstall(false, true); }
     else if (macInstall(true)) { onQuitForInstall(); app.quit(); }
   },
   openDownload() { if (state.url || state.page) shell.openExternal(state.url || state.page); },
   isAuto: () => !!auto || canMac(),
+  needsPassword: () => !!auto && isDeb(),
 };
