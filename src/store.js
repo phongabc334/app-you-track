@@ -48,6 +48,8 @@ const DEFAULTS = {
   checkTimes: '09:00, 14:00',
   preCheckMinutes: 45,
   warnWorkHours: 8,
+  notifyLastCall: true, // nhắc lần cuối khi sắp hết hạn
+  lastCallMinutes: 30, // …còn dưới bấy nhiêu phút làm việc
   leave: [],
   staleDays: 2,
   inProgressStates: 'In Progress',

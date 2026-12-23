@@ -65,7 +65,8 @@ function evaluate({ cfg, tasks, memo, now = new Date() }) {
   // 2. Nhắc hạn (đếm theo giờ làm việc): sắp đến hạn = còn dưới N giờ làm việc, nhắc một lần;
   //    quá hạn = nhắc ngay, sau đó nhắc lại lúc 8h15 mỗi ngày làm việc
   if (cfg.notifyDue) {
-    const hits = [];
+    const hits = [], last = [];
+    const lastMin = cfg.notifyLastCall !== false ? Number(cfg.lastCallMinutes) || 30 : 0; // nhắc lần cuối trước hạn (phút làm việc)
     for (const task of tasks) {
       if (task.due == null || task.resolved) continue;
       const dl = deadlineOf(task.due);
@@ -76,11 +77,26 @@ function evaluate({ cfg, tasks, memo, now = new Date() }) {
         hits.push({ task, over: true, text: tr('notify.overdueBy', fmtWork(R.workMinutesBetween(dl, t))), left: dl - t, k });
       } else {
         const left = R.workMinutesBetween(t, dl);
+        if (left < lastMin) { // sắp hết hạn: nhắc lần cuối một lần (và bỏ luôn lần "sắp đến hạn" nếu chưa báo, khỏi báo hai lần liền)
+          const k = `due-${task.key}-last-${task.due}`;
+          if (!ready(k)) continue;
+          memo.set(k, NEVER); memo.set(`due-${task.key}-soon-${task.due}`, NEVER);
+          last.push({ task, text: tr('notify.timeLeft', fmtWork(left)), left: dl - t, k });
+          continue;
+        }
         const k = `due-${task.key}-soon-${task.due}`;
         if (left >= cfg.warnWorkHours * 60 || !ready(k)) continue;
         memo.set(k, NEVER);
         hits.push({ task, over: false, text: tr('notify.timeLeft', fmtWork(left)), left: dl - t, k });
       }
+    }
+    if (last.length) {
+      last.sort((a, b) => a.left - b.left);
+      push({
+        title: tr('notify.lastCallTitle', last.length, lastMin),
+        body: more(last.map(h => `${h.task.key}: ${h.task.summary} (${h.text})`), last.length).join('\n') + '\n' + tr('notify.dueAdvice'),
+        tag: 'due-last', snoozable: false, keys: last.map(h => h.k), items: last.slice(0, 5).map(h => item(h.task)),
+      });
     }
     if (hits.length) {
       hits.sort((a, b) => a.left - b.left);

@@ -71,6 +71,22 @@ assert.match(r.out.find(a => a.tag === 'due').body, /còn 2 giờ 45 phút làm 
 assert(!tags(run(at(2026, 12, 14, 10, 0), [t({ key: 'A-1', due: due(16, 17, 30), estMin: 60 })])).includes('due'), 'còn >8h làm việc thì chưa nhắc');
 r = run(at(2026, 12, 14, 10, 0), [t({ key: 'A-1', due: due(14, 14, 0), estMin: 60 })]); const again = evaluate({ cfg, tasks: [t({ key: 'A-1', due: due(14, 14, 0), estMin: 60 })], memo: r.memo, now: new Date(at(2026, 12, 14, 10, 30)) });
 assert(!again.some(a => a.tag === 'due'), 'sắp đến hạn chỉ nhắc một lần');
+// nhắc lần cuối trước hạn 30 phút (đếm giờ làm việc), mỗi hạn một lần, không báo kèm "sắp đến hạn"
+{
+  const A = [t({ key: 'A-1', due: due(14, 14, 0), estMin: 60 })], m = new Map();
+  assert(evaluate({ cfg, tasks: A, memo: m, now: new Date(at(2026, 12, 14, 10, 0)) }).some(a => a.tag === 'due'), '10:00: nhắc sắp đến hạn');
+  assert(!evaluate({ cfg, tasks: A, memo: m, now: new Date(at(2026, 12, 14, 13, 25)) }).some(a => a.tag === 'due-last'), '13:25 còn 35 phút: chưa nhắc lần cuối');
+  const l = evaluate({ cfg, tasks: A, memo: m, now: new Date(at(2026, 12, 14, 13, 35)) }).find(a => a.tag === 'due-last');
+  assert(l, '13:35 còn 25 phút: nhắc lần cuối'); console.log('  ✓ nhắc lần cuối:', l.title, '|', l.body.split('\n')[0]);
+  assert.match(l.title, /30 phút/); assert.match(l.body, /còn 25 phút làm việc/); assert.strictEqual(l.snoozable, false);
+  assert(!evaluate({ cfg, tasks: A, memo: m, now: new Date(at(2026, 12, 14, 13, 45)) }).some(a => /^due/.test(a.tag)), 'nhắc lần cuối chỉ một lần');
+  const f = evaluate({ cfg, tasks: A, memo: new Map(), now: new Date(at(2026, 12, 14, 13, 40)) });
+  assert.deepStrictEqual(f.map(a => a.tag).filter(x => /^due/.test(x)), ['due-last'], 'chưa từng báo: chỉ báo lần cuối, không kèm "sắp đến hạn"');
+  assert.deepStrictEqual(evaluate({ cfg, tasks: [t({ key: 'A-1', due: due(14, 13, 45), estMin: 60 })], memo: new Map(), now: new Date(at(2026, 12, 14, 11, 55)) }).map(a => a.tag).filter(x => x === 'due-last'), [], '11:55, hạn 13:45: còn 35 phút làm việc (trừ nghỉ trưa) -> chưa nhắc');
+  assert(evaluate({ cfg, tasks: [t({ key: 'A-1', due: due(14, 13, 45), estMin: 60 })], memo: new Map(), now: new Date(at(2026, 12, 14, 13, 16)) }).some(a => a.tag === 'due-last'), '13:16, hạn 13:45: còn 29 phút -> nhắc');
+  assert(!evaluate({ cfg: { ...cfg, notifyLastCall: false }, tasks: A, memo: new Map(), now: new Date(at(2026, 12, 14, 13, 40)) }).some(a => a.tag === 'due-last'), 'tắt thì không nhắc lần cuối');
+  assert(evaluate({ cfg: { ...cfg, lastCallMinutes: 60 }, tasks: A, memo: new Map(), now: new Date(at(2026, 12, 14, 13, 20)) }).some(a => a.tag === 'due-last'), 'đổi thành 60 phút: 13:20 (còn 40) đã nhắc');
+}
 // quá hạn: nhắc ngay, rồi chỉ nhắc lại 8h15 ngày làm việc sau
 const od = [t({ key: 'A-1', due: due(14, 9, 0), estMin: 60 })], memo = new Map();
 assert(evaluate({ cfg, tasks: od, memo, now: new Date(at(2026, 12, 14, 10, 0)) }).some(a => a.tag === 'due'), 'quá hạn nhắc ngay');

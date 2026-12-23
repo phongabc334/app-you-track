@@ -867,12 +867,12 @@ $('#new-form').onsubmit = async e => {
 // ---------- Cài đặt ----------
 const map = {
   baseUrl: '#s-url', dueField: '#s-due', stateField: '#s-statef', doneState: '#s-done',
-  checkMinutes: '#s-check', cacheLimitMB: '#s-cachelimit', warnWorkHours: '#s-warnw', remindMinutes: '#s-remind', snoozeMinutes: '#s-snooze',
+  checkMinutes: '#s-check', cacheLimitMB: '#s-cachelimit', warnWorkHours: '#s-warnw', lastCallMinutes: '#s-lastmin', remindMinutes: '#s-remind', snoozeMinutes: '#s-snooze',
   summaryTime: '#s-sumt', staleDays: '#s-staled', inProgressStates: '#s-inprog',
   checkTimes: '#s-checkt', preCheckMinutes: '#s-pre', kiTypes: '#s-kitypes', holdStates: '#s-hold',
 };
 const checks = {
-  notifyNoTask: '#s-nonotask', notifyDue: '#s-notifydue', autoStart: '#s-auto', notifyEvents: '#s-events', notifyNewTask: '#s-newtask', notifyBug: '#s-bug', notifyReopen: '#s-reopen', notifyState: '#s-state', notifyStateMine: '#s-state-mine', notifyStateReporter: '#s-state-rep', notifyStateQA: '#s-state-qa', notifyTesting: '#s-testing',
+  notifyNoTask: '#s-nonotask', notifyDue: '#s-notifydue', notifyLastCall: '#s-lastcall', autoStart: '#s-auto', notifyEvents: '#s-events', notifyNewTask: '#s-newtask', notifyBug: '#s-bug', notifyReopen: '#s-reopen', notifyState: '#s-state', notifyStateMine: '#s-state-mine', notifyStateReporter: '#s-state-rep', notifyStateQA: '#s-state-qa', notifyTesting: '#s-testing',
   notifyDueChange: '#s-duechg', notifyComment: '#s-comment', notifyCommentReporter: '#s-comment-rep', notifyCommentQA: '#s-comment-qa', eventsOnlyWorkHours: '#s-evwh',
   notifyBriefing: '#s-brief', notifyStale: '#s-stale', debugLog: '#s-debuglog', autoCleanup: '#s-autoclean', autoUpdate: '#s-autoupdate',
 };

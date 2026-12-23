@@ -1,6 +1,6 @@
 {
   "name": "youtrack-desktop",
-  "version": "1.0.26",
+  "version": "1.0.27",
   "homepage": "https://github.com/phongabc334/app-you-track",
   "description": "Ứng dụng (Windows/macOS) quản lý task YouTrack kèm nhắc nhở deadline",
   "main": "src/main.js",

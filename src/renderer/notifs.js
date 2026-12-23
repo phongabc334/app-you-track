@@ -5,7 +5,7 @@
     task: ['📌', ['assigned', 'bug']],
     state: ['🔄', ['statechange', 'watchstate', 'reopened', 'testing']],
     comment: ['💬', ['comment', 'watchcomment', 'mention']],
-    due: ['⏰', ['due', 'duechange']],
+    due: ['⏰', ['due', 'due-last', 'duechange']],
     work: ['⚠️', ['no-task', 'last-task', 'incomplete', 'stale']],
     other: ['📋', []], // tóm tắt đầu/cuối ngày, kết nối…
   };
