@@ -12,12 +12,14 @@ jobs:
   #  - push main         : commit đã có tag v* (release.bat đẩy cả main lẫn tag) -> bỏ qua, để lần chạy theo tag lo;
   #                        version chưa có tag -> build + phát hành v<version>; version đã có tag -> chỉ build để kiểm tra
   #  - chạy tay          : chỉ build
+  # Chỉ build để kiểm tra thì chỉ chạy Windows (máy macOS miễn phí của GitHub hay quá tải); phát hành thì đủ 3 nền tảng.
   prep:
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.d.outputs.build }}
       release: ${{ steps.d.outputs.release }}
       tag: ${{ steps.d.outputs.tag }}
+      matrix: ${{ steps.m.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -36,19 +38,19 @@ jobs:
             echo "Version $V đã phát hành (hoặc chạy tay): chỉ build để kiểm tra, không tạo Release."
             echo "build=true" >> $GITHUB_OUTPUT; echo "release=false" >> $GITHUB_OUTPUT
           fi
+      - id: m
+        run: |
+          W='{"os":"windows-latest","script":"dist"}'
+          M='{"os":"macos-latest","script":"dist:mac"}'   # bản Mac: .zip để app tự cập nhật, .dmg để cài lần đầu
+          L='{"os":"ubuntu-latest","script":"dist:linux"}' # bản Ubuntu: .deb (app tự cập nhật qua latest-linux.yml)
+          if [ "${{ steps.d.outputs.release }}" = true ]; then I="[$W,$M,$L]"; else I="[$W]"; fi
+          echo "matrix={\"include\":$I}" >> $GITHUB_OUTPUT
   build:
     needs: prep
     if: needs.prep.outputs.build == 'true'
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            script: dist
-          - os: macos-latest   # bản Mac: file .zip để app tự cập nhật, .dmg để cài lần đầu
-            script: dist:mac
-          - os: ubuntu-latest   # bản Ubuntu: file .deb (app tự cập nhật qua latest-linux.yml)
-            script: dist:linux
+      matrix: ${{ fromJSON(needs.prep.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -71,7 +73,9 @@ jobs:
             dist/latest-linux.yml
   release:
     # Chỉ tạo Release khi prep quyết định (tag mới); còn lại chỉ có artifacts để tải về kiểm tra.
-    if: needs.prep.outputs.release == 'true'
+    # Vẫn chạy khi một nền tảng lỗi (thường là GitHub không cấp được máy macOS): phát hành ngay các bản đã build xong;
+    # bấm "Re-run failed jobs" thì bản lỗi build lại và bước này chạy lại, bổ sung file vào đúng Release đó.
+    if: ${{ !cancelled() && needs.prep.outputs.release == 'true' }}
     needs: [prep, build]
     runs-on: ubuntu-latest
     env:
@@ -86,7 +90,7 @@ jobs:
           merge-multiple: true
       - name: Create release
         run: |
-          ls -la release
+          ls -la release || { echo "::error::Không có bản build nào thành công, không phát hành."; exit 1; }
           # mục "## <version>" trong CHANGELOG.md thành phần "Có gì mới" (app đọc đúng tiêu đề này)
           awk -v v="${TAG#v}" '{ sub(/\r$/, "") } /^## / { on = ($2 == v); next } on && NF' CHANGELOG.md > changes.md
           : > notes.md
@@ -99,6 +103,16 @@ jobs:
 
           Bản chưa ký số: Windows SmartScreen chọn *More info → Run anyway*; macOS lần đầu mở bằng chuột phải → *Open*.
           NOTES
-          gh release delete "$TAG" --repo "$REPO" --yes || true
-          # --target: khi chạy từ main, tag chưa có -> gh tạo tag trỏ vào đúng commit vừa build
-          gh release create "$TAG" release/* --repo "$REPO" --target "$GITHUB_SHA" --title "YouTrack Desktop $TAG" --notes-file notes.md
+          miss=""
+          ls release/*.exe >/dev/null 2>&1 || miss="$miss Windows"
+          ls release/*.zip >/dev/null 2>&1 || miss="$miss macOS"
+          ls release/*.deb >/dev/null 2>&1 || miss="$miss Ubuntu"
+          if [ -n "$miss" ]; then printf '\n> Bản%s đang được build lại, sẽ có sau ít phút.\n' "$miss" >> notes.md; echo "::warning::Phát hành thiếu:$miss"; fi
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            # đã có (chạy lại sau khi bổ sung bản lỗi, hoặc đẩy lại tag): ghi đè/bổ sung file, cập nhật ghi chú
+            gh release upload "$TAG" release/* --repo "$REPO" --clobber
+            gh release edit "$TAG" --repo "$REPO" --notes-file notes.md
+          else
+            # --target: khi chạy từ main, tag chưa có -> gh tạo tag trỏ vào đúng commit vừa build
+            gh release create "$TAG" release/* --repo "$REPO" --target "$GITHUB_SHA" --title "YouTrack Desktop $TAG" --notes-file notes.md
+          fi
