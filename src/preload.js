@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('api', {
   taskDetail: call('tasks:detail'),
   taskHistory: call('tasks:history'),
   fetchImage: call('file:image'),
+  fetchText: call('file:text'),
   imageMenu: call('image:menu'),
   copyImage: call('image:copy'),
   saveImage: call('image:save'),

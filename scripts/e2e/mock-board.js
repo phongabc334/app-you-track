@@ -78,6 +78,8 @@ http.createServer((q, r) => {
     console.log(q.method, p, query, q.method === 'POST' ? b.slice(0, 200) : '');
     if (p === '/api/users/1-1/profiles/avatar' && q.method === 'POST') { lastAvatar = JSON.parse(b); return send({ type: lastAvatar.type }); }
     if (p === '/api/__last-avatar') return send(lastAvatar || {});
+    const file = p.startsWith('/api/files/') && ATT.find(a => a.url.split('?')[0] === p && (a.body !== undefined || a.mimeType === 'text/plain'));
+    if (file) { r.writeHead(200, { 'Content-Type': file.mimeType }); return r.end(file.body ?? 'dòng log 1\ndòng log 2 <b>không phải HTML</b>'); }
     if (p.startsWith('/api/files/')) { // ảnh SVG màu theo tham số c (khai báo image/png chỉ để giống thật cũng được: app đọc content-type)
       const c = new URL(q.url, 'http://x').searchParams.get('c') || '#888';
       r.setHeader('content-type', 'image/svg+xml');
@@ -113,6 +115,7 @@ http.createServer((q, r) => {
       const name = Buffer.from(/filename="([^"]*)"/.exec(b)?.[1] || 'file', 'latin1').toString('latin1');
       if (name.includes('loi')) return send({ error_description: 'File quá lớn' }, 400);
       const a = { id: 'u' + ATT.length, name, url: '/api/files/u' + ATT.length + '?sign=x', mimeType: /\.png$/.test(name) ? 'image/png' : 'text/plain' }; ATT.push(a);
+      a.body = b.slice(b.indexOf('\r\n\r\n') + 4, b.lastIndexOf('\r\n--'));
       return send([a]);
     }
     const cm = /^\/api\/issues\/2-(\d+)\/comments$/.exec(p);

@@ -370,7 +370,7 @@ class YouTrack {
   }
 
   // Tải file đính kèm (ảnh…) kèm token, trả về data URL để hiện trong giao diện (CSP chỉ cho nguồn nội bộ + data:)
-  async fetchFile(urlPath, maxBytes = 15 * 1024 * 1024) {
+  async download(urlPath, maxBytes) {
     const u = new URL(urlPath, this.baseUrl + '/');
     if (u.origin !== new URL(this.baseUrl).origin) throw new Error('Chỉ tải file từ máy chủ YouTrack');
     const res = await fetch(u, { headers: { Authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(30000) });
@@ -379,8 +379,20 @@ class YouTrack {
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > maxBytes) throw new Error('File quá lớn');
     const mime = (res.headers.get('content-type') || 'application/octet-stream').split(';')[0];
+    return { buf, mime };
+  }
+
+  async fetchFile(urlPath) {
+    const { buf, mime } = await this.download(urlPath, 15 * 1024 * 1024);
     if (!/^image\//.test(mime)) throw new Error('Không phải ảnh');
     return `data:${mime};base64,${buf.toString('base64')}`;
+  }
+
+  // Nội dung file văn bản để xem ngay trong app (UTF-8, hoặc UTF-16 có BOM như Notepad lưu)
+  async fetchText(urlPath) {
+    const { buf } = await this.download(urlPath, 1024 * 1024);
+    const enc = buf[0] === 0xff && buf[1] === 0xfe ? 'utf-16le' : buf[0] === 0xfe && buf[1] === 0xff ? 'utf-16be' : 'utf-8';
+    return new TextDecoder(enc).decode(buf);
   }
 
   // Đính kèm file vào task (multipart/form-data)

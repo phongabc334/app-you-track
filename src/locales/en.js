@@ -263,6 +263,8 @@
   'detail.commentRequired': 'Please enter a comment.',
   'detail.attach': 'Attach files (images, text…) — you can also drag and drop or paste',
   'detail.uploading': 'Uploading "{0}"…',
+  'viewer.web': 'Open in browser',
+  'viewer.error': 'Cannot show this file: {0}',
   'detail.send': 'Send',
   'detail.yesterday': 'Yesterday',
 

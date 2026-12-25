@@ -471,6 +471,7 @@ ipcMain.handle('log:open', () => shell.openPath(log.dir()));
 ipcMain.handle('log:clear', () => { log.clear(); return true; });
 ipcMain.on('log:client', (_e, level, msg) => (level === 'error' ? log.error : log.info)('ui', String(msg).slice(0, 2000)));
 ipcMain.handle('file:image', (_e, url) => client().fetchFile(url));
+ipcMain.handle('file:text', (_e, url) => client().fetchText(url));
 // Ảnh đang xem: menu chuột phải, sao chép, lưu ra file. Ảnh đã được giao diện tải sẵn dạng data URL.
 ipcMain.handle('image:menu', e => new Promise(done => {
   let picked = null;

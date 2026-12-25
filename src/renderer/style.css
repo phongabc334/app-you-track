@@ -430,6 +430,11 @@ body.compact .b-more { padding:0 4px; }
 #d-comment-box #d-filelist { display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:4px 10px 0; }
 #d-comment-box #d-filelist:empty { display:none; }
 #d-comment-box #d-filelist li { display:flex; align-items:center; gap:4px; padding:2px 4px 2px 10px; border:1px solid var(--bd); border-radius:14px; background:var(--soft); font-size:.9em; overflow-wrap:anywhere; }
+#viewer { width:min(900px, 92vw); max-width:none; height:85vh; padding:14px 16px 16px; }
+#viewer[open] { display:flex; flex-direction:column; }
+#viewer .dhead h2 { overflow-wrap:anywhere; }
+#v-body { flex:1; min-height:0; overflow:auto; user-select:text; border:1px solid var(--bd); border-radius:8px; padding:10px 14px; }
+#v-body pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; background:none; padding:0; }
 a.md-file::before { content:"📎 "; }
 #d-comment-box #d-attach { opacity:1; pointer-events:auto; border:0; background:transparent; cursor:pointer; padding:0 4px; }
 #d-comment-box #d-send:disabled { opacity:.5; }

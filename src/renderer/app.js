@@ -464,7 +464,8 @@ function renderAttachments(d) {
       return img;
     }
     const a = el('a', 'file-chip', '📎 ' + f.name);
-    a.href = new URL(f.url, (settings.baseUrl || '').replace(/\/*$/, '/')).href;
+    a.href = fileUrl(f);
+    a.dataset.file = encodeURIComponent(f.name);
     a.title = tr('detail.openFile', f.name);
     return a;
   }));
@@ -543,8 +544,30 @@ document.addEventListener('click', e => {
   let name = a.dataset.file;
   try { name = decodeURIComponent(name); } catch { /* giữ nguyên */ }
   const f = [...detailFiles].reverse().find(x => x.name === name);
-  if (f?.url) api.openUrl(new URL(f.url, (settings.baseUrl || '').replace(/\/*$/, '/')).href);
+  if (f?.url) openFile(f);
 });
+// ---------- Xem file văn bản / Markdown ngay trong app; loại khác mở bằng trình duyệt ----------
+const TEXT_FILE = /\.(txt|md|markdown|log|json|csv|tsv|xml|ya?ml|ini|conf|properties|sql|sh|bat|ps1|js|ts|jsx|tsx|css|html?|py|java|kt|cs|cpp|c|h|go|rs|php|rb|swift|dart|diff|patch)$/i;
+const fileUrl = f => new URL(f.url, (settings.baseUrl || '').replace(/\/*$/, '/')).href;
+let viewing = null; // file đang xem: kết quả tải về trễ của file trước không được ghi đè
+async function openFile(f) {
+  if (!TEXT_FILE.test(f.name)) return api.openUrl(fileUrl(f));
+  viewing = f;
+  const body = $('#v-body');
+  $('#v-title').textContent = f.name;
+  body.className = '';
+  body.textContent = tr('common.loading');
+  if (!$('#viewer').open) $('#viewer').showModal();
+  try {
+    const text = await api.fetchText(f.url);
+    if (viewing !== f) return;
+    if (/\.(md|markdown)$/i.test(f.name)) { body.className = 'md'; Ed.renderInto(body, text); }
+    else body.replaceChildren(el('pre', '', text));
+    body.scrollTop = 0;
+  } catch (e) { if (viewing === f) body.textContent = tr('viewer.error', clean(e)); }
+}
+$('#v-web').onclick = () => viewing && api.openUrl(fileUrl(viewing));
+$('#v-close').onclick = () => $('#viewer').close();
 // Thả file trượt ra ngoài ô nhận: không để cửa sổ app mở file đó thay cho giao diện
 for (const ev of ['dragover', 'drop']) document.addEventListener(ev, e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
 // ---------- Khoá màn dưới khi có hộp thoại ----------

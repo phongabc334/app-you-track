@@ -263,6 +263,8 @@
   'detail.commentRequired': 'Hãy nhập nội dung comment.',
   'detail.attach': 'Đính kèm file (ảnh, văn bản…) — cũng có thể kéo thả hoặc dán',
   'detail.uploading': 'Đang tải "{0}" lên…',
+  'viewer.web': 'Mở bằng trình duyệt',
+  'viewer.error': 'Không xem được file: {0}',
   'detail.send': 'Gửi',
   'detail.yesterday': 'Hôm qua',
 
