@@ -497,6 +497,7 @@ ipcMain.handle('image:save', async (e, url, name) => {
 ipcMain.handle('tasks:detail', (_e, id) => client().detail(id));
 ipcMain.handle('tasks:history', (_e, id) => client().history(id));
 ipcMain.handle('tasks:comment', (_e, id, text) => client().addComment(id, text));
+ipcMain.handle('tasks:attach', async (_e, id, file) => { const r = await client().uploadAttachment(id, file); return (Array.isArray(r) ? r[0] : r)?.name; });
 ipcMain.handle('comment:update', (_e, id, cid, text) => client().updateComment(id, cid, text));
 ipcMain.handle('comment:delete', (_e, id, cid) => client().deleteComment(id, cid));
 ipcMain.handle('comment:react', (_e, id, cid, emoji) => client().addReaction(id, cid, emoji));

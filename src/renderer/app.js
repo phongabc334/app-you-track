@@ -241,9 +241,13 @@ async function openDetail(t, { push = false } = {}) {
   for (const id of ['#d-comments', '#d-history', '#d-cm-count', '#d-hs-count']) $(id).replaceChildren();
   $('#d-links').replaceChildren();
   $('#d-msg').textContent = '';
-  commentEd ||= Ed.createEditor($('#d-comment-box'), { placeholder: tr('detail.commentPlaceholder'), onSubmit: () => $('#d-comment-form').requestSubmit() });
+  commentEd ||= Ed.createEditor($('#d-comment-box'), { placeholder: tr('detail.commentPlaceholder'), onFiles: addCommentFiles, onSubmit: () => $('#d-comment-form').requestSubmit() });
   $('#d-comment-box .ed-bar').append($('#d-send')); // nút gửi nằm cùng hàng với thanh định dạng
+  $('#d-comment-box .ed-sp').before($('#d-attach'));
+  $('#d-comment-box').append($('#d-filelist'));
   commentEd.clear();
+  commentFiles = [];
+  renderCommentFiles();
   if (!$('#detail').open) $('#detail').showModal();
   $('#detail').scrollTop = 0;
   if (!meLogin) meLogin = (await api.getMe().catch(() => null))?.login;
@@ -468,23 +472,81 @@ function renderAttachments(d) {
 }
 $('#d-close').onclick = () => $('#detail').close();
 $('#d-back').onclick = () => { const prev = detailStack.pop(); if (prev) openDetail(prev); };
+// ---- File đính kèm trong ô comment: tải lên task trước, rồi chèn tên file vào comment ----
+let commentFiles = [];
+function renderCommentFiles() {
+  $('#d-filelist').replaceChildren(...commentFiles.map((f, i) => {
+    const li = el('li', '', '📎 ' + f.name + ' (' + fmtSize(f.size) + ')');
+    const b = el('button', 'small', '✕');
+    b.type = 'button';
+    b.title = tr('create.removeFile');
+    b.onclick = () => { if ($('#d-send').disabled) return; commentFiles.splice(i, 1); renderCommentFiles(); };
+    li.append(b);
+    return li;
+  }));
+}
+// Tên file nằm trong Markdown nên bỏ dấu cách và ngoặc; trùng tên với file đã có thì thêm số, kẻo comment trỏ nhầm file cũ
+function commentFileName(f) {
+  const ext = (f.type || '').split('/')[1] || (f.type ? 'bin' : 'txt');
+  let name = f.name && f.name !== 'image.png' ? f.name : 'anh-' + Date.now() + '.' + (f.name ? 'png' : ext);
+  name = name.replace(/[\s()\[\]<>:\/\\#?%]+/g, '_');
+  if (!/\.[A-Za-z0-9]{1,8}$/.test(name)) name += '.txt';
+  const taken = new Set([...detailFiles, ...commentFiles].map(x => x.name));
+  const dot = name.lastIndexOf('.');
+  let out = name;
+  for (let n = 2; taken.has(out); n++) out = name.slice(0, dot) + '-' + n + name.slice(dot);
+  return out;
+}
+function addCommentFiles(list) {
+  for (const f of list) {
+    if (commentFiles.some(a => a.file.name === f.name && a.size === f.size && a.file.lastModified === f.lastModified)) continue;
+    commentFiles.push({ name: commentFileName(f), type: f.type, size: f.size, file: f });
+  }
+  renderCommentFiles();
+}
+$('#d-attach').onclick = () => $('#d-file-input').click();
+$('#d-file-input').onchange = e => { addCommentFiles([...e.target.files]); e.target.value = ''; };
 $('#d-comment-form').onsubmit = async e => {
   e.preventDefault();
-  if (!commentEd || commentEd.isEmpty()) { $('#d-msg').textContent = tr('detail.commentRequired'); return; }
+  if (!commentEd || (commentEd.isEmpty() && !commentFiles.length)) { $('#d-msg').textContent = tr('detail.commentRequired'); return; }
   const send = $('#d-send');
   if (send.disabled) return; // đang gửi: bấm liên tiếp không tạo comment trùng
   send.disabled = true;
   $('#d-msg').textContent = '';
-  try { await api.addComment(detailId, commentEd.getMarkdown()); commentEd.clear(); await loadDetail(true); }
-  catch (err) { $('#d-msg').textContent = tr('common.error', clean(err)); }
+  const id = detailId, files = commentFiles, text = commentEd.getMarkdown(); // đổi sang task khác giữa chừng vẫn gửi đúng task
+  try {
+    for (const f of files) {
+      if (f.sent) continue; // lần gửi trước đã tải lên rồi: không tải lại
+      $('#d-msg').textContent = tr('detail.uploading', f.name);
+      try { f.sent = await api.attachFile(id, { name: f.name, type: f.type, data: await f.file.arrayBuffer() }) || f.name; }
+      catch (err) { throw new Error(tr('error.upload', f.name, clean(err))); }
+    }
+    const refs = files.map(f => (/^image\//.test(f.type) ? '!' : '') + `[${f.sent}](${f.sent})`);
+    await api.addComment(id, [text, refs.join('\n\n')].filter(Boolean).join('\n\n'));
+    if (id !== detailId) return;
+    $('#d-msg').textContent = '';
+    commentEd.clear();
+    commentFiles = [];
+    renderCommentFiles();
+    await loadDetail(true);
+  }
+  catch (err) { if (id === detailId) $('#d-msg').textContent = tr('common.error', clean(err)); }
   finally { send.disabled = false; }
 };
 // Link trong nội dung (mô tả/comment) mở bằng trình duyệt ngoài, không điều hướng cửa sổ app
 document.addEventListener('click', e => {
   const a = e.target.closest?.('.md a[href], .ed-vis a[href]');
-  if (a && a.closest('.ed-vis') && !(e.ctrlKey || e.metaKey)) return; // trong ô soạn thảo: giữ Ctrl để mở link
-  if (a) { e.preventDefault(); api.openUrl(a.getAttribute('href')); }
+  if (!a) return;
+  if (a.closest('.ed-vis') && !(e.ctrlKey || e.metaKey)) { if (a.dataset.file) e.preventDefault(); return; } // trong ô soạn thảo: giữ Ctrl để mở link
+  e.preventDefault();
+  if (!a.dataset.file) return api.openUrl(a.getAttribute('href'));
+  let name = a.dataset.file;
+  try { name = decodeURIComponent(name); } catch { /* giữ nguyên */ }
+  const f = [...detailFiles].reverse().find(x => x.name === name);
+  if (f?.url) api.openUrl(new URL(f.url, (settings.baseUrl || '').replace(/\/*$/, '/')).href);
 });
+// Thả file trượt ra ngoài ô nhận: không để cửa sổ app mở file đó thay cho giao diện
+for (const ev of ['dragover', 'drop']) document.addEventListener(ev, e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
 // ---------- Khoá màn dưới khi có hộp thoại ----------
 // Dialog đã chặn bấm vào màn dưới nhưng trang vẫn cuộn được: khoá cuộn cho tới khi đóng hết hộp thoại.
 {

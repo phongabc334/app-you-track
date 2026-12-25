@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('api', {
   copyImage: call('image:copy'),
   saveImage: call('image:save'),
   addComment: call('tasks:comment'),
+  attachFile: call('tasks:attach'),
   updateComment: call('comment:update'),
   deleteComment: call('comment:delete'),
   addReaction: call('comment:react'),

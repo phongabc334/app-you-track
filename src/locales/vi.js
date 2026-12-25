@@ -261,6 +261,8 @@
   'detail.openFile': 'Mở {0} bằng trình duyệt',
   'detail.noComments': 'Chưa có comment.',
   'detail.commentRequired': 'Hãy nhập nội dung comment.',
+  'detail.attach': 'Đính kèm file (ảnh, văn bản…) — cũng có thể kéo thả hoặc dán',
+  'detail.uploading': 'Đang tải "{0}" lên…',
   'detail.send': 'Gửi',
   'detail.yesterday': 'Hôm qua',
 

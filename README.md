@@ -15,7 +15,7 @@
 
 - Danh sách task của bạn, đổi trạng thái, đổi hạn, hoàn thành nhanh; bộ lọc đã lưu, lọc theo dự án.
 - Tạo task đúng quy định công ty (form theo field của dự án, kiểm tra Estimation ≤ 6 giờ, hạn trong giờ làm việc, việc cha/con, đính kèm file).
-- Mô tả và comment soạn thảo dạng rich-text (Visual/Markdown), thả emoji, sửa/xóa comment.
+- Mô tả và comment soạn thảo dạng rich-text (Visual/Markdown), gửi file trong comment, thả emoji, sửa/xóa comment.
 - Nhắc nhở: chưa có việc, việc sắp/đã quá hạn, thiếu thông tin KI, tóm tắt đầu/cuối ngày.
 - Thông báo ngay khi được giao việc/bug mới, việc bị mở lại, đổi hạn, comment, @mention (cập nhật tức thì qua SSE như bản web).
 - Chạy dưới khay hệ thống, tự khởi động cùng máy.

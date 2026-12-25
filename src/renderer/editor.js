@@ -14,6 +14,8 @@ const Ed = (() => {
     s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)(?:\{width=(\d{1,4}(?:%|px)?)\})?/g, (_, alt, src, w) =>
       '<img class="md-img" alt="' + alt + '" data-src="' + src + '"' + (w ? ' data-w="' + w + '"' : '') + '>');
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, '<a href="$2">$1</a>');
+    // link tới file đính kèm: [tên](tên-file.md) — bấm để mở (app.js tìm đúng file theo tên)
+    s = s.replace(/\[([^\]]+)\]\(([^)\s:\/#]+\.[A-Za-z0-9]{1,8})\)/g, '<a class="md-file" href="#" data-file="$2">$1</a>');
     s = s.replace(/&lt;(https?:\/\/[^\s&]+)&gt;/g, '<a href="$1">$1</a>');
     s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2">$2</a>');
     s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
@@ -74,7 +76,8 @@ const Ed = (() => {
       case 'em': case 'i': return wrap('*');
       case 's': case 'strike': case 'del': return wrap('~~');
       case 'code': return '`' + c.textContent + '`';
-      case 'a': return c.getAttribute('href') ? `[${inner()}](${c.getAttribute('href')})` : inner();
+      case 'a': if (c.getAttribute('data-file')) return `[${inner()}](${c.getAttribute('data-file')})`;
+        return c.getAttribute('href') ? `[${inner()}](${c.getAttribute('href')})` : inner();
       case 'br': return '  \n';
       case 'img': { const src = c.getAttribute('data-src'); return src ? `![${c.getAttribute('alt') || ''}](${src})${c.getAttribute('data-w') ? '{width=' + c.getAttribute('data-w') + '}' : ''}` : ''; }
       default: return inner();
@@ -257,12 +260,14 @@ const Ed = (() => {
 
     // Dán: văn bản thuần (không kéo theo định dạng của nơi khác); có file/ảnh thì chuyển cho onFiles
     const takeFiles = (files, e) => { if (files.length && onFiles) { e.preventDefault(); onFiles([...files]); return true; } return false; };
+    // Chép ô bảng tính / đoạn văn bản thường kèm cả ảnh chụp của nó: khi đó người dùng muốn dán chữ, không phải đính kèm ảnh
+    const isTextCopy = d => d.types.includes('text/html') && !!d.getData('text/plain').trim();
     vis.addEventListener('paste', e => {
-      if (takeFiles(e.clipboardData.files, e)) return;
+      if (!isTextCopy(e.clipboardData) && takeFiles(e.clipboardData.files, e)) return;
       e.preventDefault();
       document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
     });
-    md.addEventListener('paste', e => { takeFiles(e.clipboardData.files, e); });
+    md.addEventListener('paste', e => { if (!isTextCopy(e.clipboardData)) takeFiles(e.clipboardData.files, e); });
     for (const t of [vis, md]) {
       t.addEventListener('dragover', e => { if (onFiles) { e.preventDefault(); host.classList.add('drag'); } });
       t.addEventListener('dragleave', () => host.classList.remove('drag'));
