@@ -29,7 +29,7 @@ const ATT = ['#e74c3c', '#2e86de', '#27ae60'].map((c, k) => ({ id: 'a' + k, name
 const EXTRA = [['Priority', 'Normal'], ['QA phụ trách', 'Trần Bình'], ['Mức độ lỗi', 'Cao'], ['Môi trường lỗi', 'Kiểm thử'], ['Tình trạng hạn', 'Sắp đến hạn']].map(([name, v]) => ({ $type: 'SingleEnumIssueCustomField', name, value: { name: v } }));
 const out = i => {
   const p = i.key.split('-')[0], kids = db.filter(x => x.parent === i.key), par = db.find(x => x.key === i.parent);
-  return { ...ref(i), created: now - 99 * H, updated: i.updated || now, description: i.n === 2 ? LONG : '**Mục tiêu:** thử', comments: [], attachments: i.n === 2 ? ATT : [], project: { id: p, shortName: p, name: P[p] }, reporter: { login: 'demo', fullName: U.demo },
+  return { ...ref(i), created: now - 99 * H, updated: i.updated || now, description: i.n === 2 ? LONG : '**Mục tiêu:** thử', comments: COMMENTS[i.n] || [], attachments: i.n === 2 ? ATT : [], project: { id: p, shortName: p, name: P[p] }, reporter: { login: 'demo', fullName: U.demo },
     links: [...(kids.length ? [{ direction: 'OUTWARD', linkType: { name: 'Subtask', sourceToTarget: 'parent for', targetToSource: 'subtask of' }, issues: kids.map(ref) }] : []), ...(par ? [{ direction: 'INWARD', linkType: { name: 'Subtask', sourceToTarget: 'parent for', targetToSource: 'subtask of' }, issues: [ref(par)] }] : [])],
     customFields: [
       { $type: 'StateIssueCustomField', name: 'Trạng thái', value: { name: i.state }, projectCustomField: { bundle: { values: STATES[p].map(name => ({ name })) } } },
@@ -118,6 +118,7 @@ http.createServer((q, r) => {
       a.body = b.slice(b.indexOf('\r\n\r\n') + 4, b.lastIndexOf('\r\n--'));
       return send([a]);
     }
+    if (p === '/api/__say' && q.method === 'POST') { const j = JSON.parse(b), i = db.find(x => x.n === j.n); (COMMENTS[j.n] ||= []).push(say('s' + Date.now(), j.who || 'binh', Date.now(), j.text)); i.updated = Date.now(); return send({}); } // người khác comment (để kiểm thử thông báo)
     const cm = /^\/api\/issues\/2-(\d+)\/comments$/.exec(p);
     if (cm && q.method === 'POST') { (COMMENTS[cm[1]] ||= []).push(say('n' + Date.now(), 'demo', Date.now(), JSON.parse(b).text)); return send({ id: 'x' }); }
     if (it && q.method === 'GET') return send({ ...out(it), comments: COMMENTS[it.n] || [] });

@@ -44,7 +44,7 @@ contextBridge.exposeInMainWorld('api', {
   getMe: call('me:get'),
   saveUi: call('ui:save'),
   updateState: call('update:state'),
-  updateNotes: call('update:notes'),
+  updateHistory: call('update:history'),
   updateCheck: call('update:check'),
   updateInstall: call('update:install'),
   updateDownload: call('update:download'),
@@ -73,5 +73,6 @@ contextBridge.exposeInMainWorld('api', {
   notifsClear: call('notifs:clear'),
   onNotifs: cb => ipcRenderer.on('notifs:update', (_e, l) => cb(l)),
   onOpenTask: cb => ipcRenderer.on('open:task', (_e, t) => cb(t)),
+  onOpenNotifs: cb => ipcRenderer.on('open:notifs', () => cb()),
   onTasks: cb => ipcRenderer.on('tasks:update', (_e, d) => cb(d)),
 });

@@ -170,10 +170,18 @@ function fire(a) {
   syncAlertWin();
 }
 
-function openTaskInApp(it) {
+function sendToWindow(channel, data) { // mở cửa sổ rồi mới gửi; cửa sổ vừa tạo thì chờ giao diện nạp xong
   showWindow();
-  const send = () => win?.webContents.send('open:task', { id: it.id, key: it.key, summary: it.summary });
+  const send = () => win?.webContents.send(channel, data);
   if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send); else send();
+}
+const COMMENT_TAGS = ['comment', 'watchcomment', 'mention']; // thông báo loại này thì đưa tới đúng comment
+const openTaskInApp = (it, tag) => sendToWindow('open:task', { id: it.id, key: it.key, summary: it.summary, comment: COMMENT_TAGS.includes(tag) });
+// Nút "Mở app" trên popup: một task thì mở task đó, nhiều task thì mở tab Thông báo để chọn
+function openAlertInApp(a) {
+  if (a.items.length === 1) openTaskInApp(a.items[0], a.tag);
+  else if (a.items.length) sendToWindow('open:notifs');
+  else showWindow();
 }
 
 function syncAlertWin() {
@@ -221,8 +229,8 @@ ipcMain.handle('alert:act', async (_e, { type, id, itemId }) => {
     saveMemo();
     drop();
   } else if (type === 'dismiss') drop();
-  else if (type === 'openApp') { showWindow(); drop(); }
-  else if (type === 'openItem' && it) openTaskInApp(it); // mở màn chi tiết ngay trong app
+  else if (type === 'openApp') { openAlertInApp(a); drop(); }
+  else if (type === 'openItem' && it) openTaskInApp(it, a.tag); // mở màn chi tiết ngay trong app
   else if (type === 'doneItem' && it) {
     await client().complete(it.id, cfg.doneState).catch(() => {});
     a.items = a.items.filter(x => x !== it);
@@ -425,7 +433,7 @@ ipcMain.handle('tasks:create', async (_e, data) => {
 ipcMain.on('ui:lang', e => { e.returnValue = I18n.lang(); });
 ipcMain.handle('ui:save', (_e, ui) => { cfg.ui = { ...cfg.ui, ...ui }; store.save(cfg); setLang(cfg.ui.lang); if (alertWin && !alertWin.isDestroyed() && alertReady) sendAlerts(); return cfg.ui; });
 ipcMain.handle('update:state', () => ({ ...updater.getState(), auto: updater.isAuto(), needsPassword: updater.needsPassword() }));
-ipcMain.handle('update:notes', (_e, v) => updater.notes(String(v)));
+ipcMain.handle('update:history', () => updater.history());
 ipcMain.handle('update:check', () => updater.check());
 ipcMain.handle('update:install', () => updater.install());
 ipcMain.handle('update:download', () => updater.openDownload());

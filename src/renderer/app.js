@@ -1156,18 +1156,31 @@ window.addEventListener('error', e => api.logClient('error', 'JS error: ' + e.me
 window.addEventListener('unhandledrejection', e => api.logClient('error', 'Promise lỗi: ' + (e.reason?.message || e.reason)));
 
 // ---------- Cập nhật ----------
-let notesFor = '';
-async function showNotes(version) { // "Có gì mới" của bản sắp cập nhật; chưa có bản mới thì của bản đang dùng
+// "Có gì mới": vài bản gần nhất, bấm "Xem chi tiết" thì hiện hết
+const NOTES_SHOWN = 5;
+let notesFor = '', notesList = [], notesAll = false;
+function renderNotes() {
+  const list = notesAll ? notesList : notesList.slice(0, NOTES_SHOWN);
+  $('#upd-notes div').replaceChildren(...list.map(n => {
+    const box = el('section', 'upd-ver');
+    box.append(el('b', '', n.version + (n.version === notesCurrent ? ' · ' + tr('update.notesCurrent') : '')), el('p', '', n.text)); // chữ thuần: nội dung lấy từ mạng, không chèn HTML
+    return box;
+  }));
+  const more = $('#upd-more');
+  more.hidden = notesList.length <= NOTES_SHOWN;
+  more.textContent = notesAll ? tr('update.notesLess') : tr('update.notesMore', notesList.length);
+  $('#upd-notes').hidden = !notesList.length;
+}
+let notesCurrent = '';
+async function showNotes(version, current) {
+  notesCurrent = current;
   if (!version || version === notesFor) return;
   notesFor = version;
-  $('#upd-notes').hidden = true;
-  const text = await api.updateNotes(version);
-  if (notesFor !== version) return;
-  if (!text) { notesFor = ''; return; } // lần sau thử lại
-  $('#upd-notes h4').textContent = tr('update.whatsNew', version);
-  $('#upd-notes div').textContent = text; // chữ thuần: nội dung lấy từ mạng, không chèn HTML
-  $('#upd-notes').hidden = false;
+  notesList = await api.updateHistory();
+  if (!notesList.some(n => n.version === version)) notesFor = ''; // chưa có ghi chú của bản này: lần sau thử lại
+  renderNotes();
 }
+$('#upd-more').onclick = () => { notesAll = !notesAll; renderNotes(); };
 function showUpdate(s) {
   const bar = $('#update-bar'), btn = $('#update-btn'), txt = $('#update-text');
   const info = {
@@ -1176,7 +1189,7 @@ function showUpdate(s) {
     ready: tr('update.ready', s.version), error: tr('update.error', s.error || ''),
   }[s.status] || '';
   $('#upd-info').textContent = info;
-  showNotes(s.version || s.current);
+  showNotes(s.version || s.current, s.current);
   const show = ['available', 'downloading', 'ready'].includes(s.status) && $('#update-bar').dataset.hide !== s.version + s.status;
   bar.hidden = !show;
   btn.hidden = s.status === 'downloading';
@@ -1186,7 +1199,30 @@ function showUpdate(s) {
   $('#update-later').onclick = () => { bar.dataset.hide = s.version + s.status; bar.hidden = true; };
 }
 api.onUpdate(showUpdate);
-api.onOpenTask(t => { $('header nav button[data-tab=tasks]').click(); openDetail(t); }); // bấm task trong popup thông báo
+// Mở từ popup thông báo: đóng các khung đang che phía trên rồi đưa tới đúng chỗ
+const closeOverlays = () => ['#lightbox', '#viewer'].forEach(d => { if ($(d).open) $(d).close(); });
+api.onOpenTask(async t => {
+  closeOverlays();
+  $('header nav button[data-tab=tasks]').click();
+  await openDetail(t);
+  if (t.comment && detailId === t.id) showNewComment();
+});
+api.onOpenNotifs(() => {
+  closeOverlays();
+  if ($('#detail').open) $('#detail').close();
+  $('header nav button[data-tab=notifs]').click();
+  scrollTo(0, 0);
+});
+// Cuộn tới comment mới nhất của người khác (ưu tiên comment nhắc tên mình) và làm nổi nó lên một lúc
+function showNewComment() {
+  const others = $$('#d-comments .cm:not(.mine)');
+  const named = others.filter(c => [...c.querySelectorAll('.mention')].some(m => m.textContent === '@' + meLogin));
+  const target = named.at(-1) || others.at(-1);
+  if (!target) return;
+  target.scrollIntoView({ block: 'center' });
+  target.classList.add('flash');
+  setTimeout(() => target.classList.remove('flash'), 2500);
+}
 api.updateState().then(s => {
   showUpdate(s);
   $('#upd-help').textContent = s.auto

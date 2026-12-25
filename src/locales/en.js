@@ -170,7 +170,10 @@
   'ui.language': 'Ngôn ngữ / Language',
 
   // cập nhật ứng dụng
-  'update.whatsNew': 'What\'s new in {0}',
+  'update.whatsNew': 'What\'s new',
+  'update.notesMore': 'Show details (all {0} versions)',
+  'update.notesLess': 'Show less',
+  'update.notesCurrent': 'installed',
   'update.title': 'App updates',
   'update.auto': 'Check for updates automatically (at startup and every 4 hours)',
   'update.checkNow': 'Check for updates now',

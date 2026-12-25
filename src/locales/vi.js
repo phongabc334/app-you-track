@@ -170,7 +170,10 @@
   'ui.language': 'Ngôn ngữ / Language',
 
   // cập nhật ứng dụng
-  'update.whatsNew': 'Có gì mới ở bản {0}',
+  'update.whatsNew': 'Có gì mới',
+  'update.notesMore': 'Xem chi tiết (tất cả {0} bản)',
+  'update.notesLess': 'Thu gọn',
+  'update.notesCurrent': 'đang dùng',
   'update.title': 'Cập nhật ứng dụng',
   'update.auto': 'Tự kiểm tra bản mới (khi mở app và mỗi 4 giờ)',
   'update.checkNow': 'Kiểm tra cập nhật ngay',

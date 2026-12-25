@@ -98,6 +98,7 @@ const cmp = (a, b) => { // so sánh phiên bản dạng 1.2.3
 };
 
 function set(patch) {
+  if (patch.version && remote && !remote.some(x => x.version === patch.version)) remote = null; // vừa có bản mới: tải lại danh sách ghi chú
   state = { current: app.getVersion(), ...patch };
   log.info('update', 'Trạng thái: ' + state.status, state);
   send(state);
@@ -119,19 +120,33 @@ async function checkViaApi() {
   set({ status: 'available', manual: true, version: r.tag_name.replace(/^v/, ''), url: asset?.browser_download_url || r.html_url, page: r.html_url });
 }
 
-// Phần "Có gì mới" trong ghi chú Release của một phiên bản ('' nếu không có hoặc không lấy được)
-const notesCache = new Map();
-async function notes(version) {
-  if (notesCache.has(version)) return notesCache.get(version);
+// "Có gì mới" của các phiên bản, mới nhất đứng đầu: CHANGELOG.md đi kèm app (xem được cả khi mất mạng),
+// bổ sung bằng ghi chú Release trên GitHub để có cả những bản mới hơn bản đang dùng.
+function localHistory() {
   try {
-    const url = process.env.YTD_UPDATE_API || `https://api.github.com/repos/${REPO}/releases/tags/v${encodeURIComponent(version)}`;
+    return fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8').replace(/\r/g, '').split(/^## /m).slice(1)
+      .map(part => ({ version: part.split('\n')[0].trim(), text: part.slice(part.indexOf('\n') + 1).trim() }))
+      .filter(x => /^\d+\.\d+\.\d+$/.test(x.version) && x.text);
+  } catch { return []; }
+}
+let remote = null; // chỉ nhớ khi tải được; lỗi mạng thì lần sau thử lại
+async function remoteHistory() {
+  if (remote) return remote;
+  try {
+    const url = process.env.YTD_UPDATE_API || `https://api.github.com/repos/${REPO}/releases?per_page=100`;
     const res = await fetch(url, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
-    if (!res.ok) return '';
-    const body = String((await res.json()).body || '').replace(/\r/g, '');
-    const text = (body.split(/^## Có gì mới\n/m)[1] || '').split(/^## /m)[0].trim();
-    notesCache.set(version, text);
-    return text;
-  } catch (e) { log.warn('update', 'Không lấy được ghi chú bản ' + version + ': ' + e.message); return ''; }
+    if (!res.ok) throw new Error('GitHub ' + res.status);
+    remote = [await res.json()].flat().filter(r => !r.draft && !r.prerelease).map(r => {
+      const body = String(r.body || '').replace(/\r/g, '');
+      return { version: String(r.tag_name).replace(/^v/, ''), text: (body.split(/^## Có gì mới\n/m)[1] || '').split(/^## /m)[0].trim() };
+    }).filter(x => x.text);
+    return remote;
+  } catch (e) { log.warn('update', 'Không lấy được ghi chú các phiên bản: ' + e.message); return []; }
+}
+async function history() {
+  const all = new Map(localHistory().map(x => [x.version, x.text]));
+  for (const x of await remoteHistory()) all.set(x.version, x.text);
+  return [...all].map(([version, text]) => ({ version, text })).sort((a, b) => cmp(b.version, a.version));
 }
 
 let inflight = null;
@@ -177,7 +192,7 @@ function init({ sendState, beforeInstall, getCfg }) {
 module.exports = {
   init,
   check,
-  notes,
+  history,
   getState: () => state,
   install() {
     if (state.status !== 'ready') return;

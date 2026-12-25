@@ -162,7 +162,9 @@ body.compact form { gap:8px; padding:14px; }
 .setfoot { position:sticky; bottom:0; background:var(--card); padding-top:8px; border-top:1px solid var(--bd); }
 
 #upd-notes h4 { margin:4px 0 6px; }
-#upd-notes div { white-space:pre-wrap; overflow-wrap:anywhere; }
+.upd-ver { margin:0 0 8px; }
+.upd-ver p { margin:2px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+#upd-more { justify-self:start; }
 
 /* ---- Giao diện ---- */
 .seg { display:flex; flex-wrap:wrap; gap:6px; }
@@ -416,6 +418,8 @@ body.compact .b-more { padding:0 4px; }
 .cm.mine .cm-row > .md { border-radius:14px 4px 14px 14px; background:var(--sel); }
 .cm-row > .md > :last-child { margin-bottom:0; }
 .cm-acts { flex:none; margin:0; }
+.cm.flash .cm-row > .md { animation:cm-flash 2.5s ease-out; }
+@keyframes cm-flash { 0%, 40% { box-shadow:0 0 0 3px var(--pri); } 100% { box-shadow:0 0 0 3px transparent; } }
 .cm-day { flex:none; display:flex; align-items:center; gap:10px; color:var(--mut); font-size:.86em; }
 .cm-day::before, .cm-day::after { content:""; flex:1; border-top:1px solid var(--bd); }
 .cm-edited { margin:2px 4px 0; color:var(--mut); }
