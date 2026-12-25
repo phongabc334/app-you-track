@@ -3,6 +3,9 @@
 Mỗi bản một mục `## <version>`. CI đưa mục này vào ghi chú Release, app hiện lại ở Cài đặt → Cập nhật.
 Thêm mục mới trước khi tăng version trong package.json.
 
+## 1.0.30
+- Xem file text, md đính kèm ngay trong app; file md hiện dạng preview (tiêu đề, bảng, danh sách, khối mã).
+
 ## 1.0.29
 - Gửi file trong comment (ảnh, text, md…): nút 📎, kéo thả hoặc dán.
 

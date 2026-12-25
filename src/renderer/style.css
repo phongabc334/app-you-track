@@ -434,7 +434,18 @@ body.compact .b-more { padding:0 4px; }
 #viewer[open] { display:flex; flex-direction:column; }
 #viewer .dhead h2 { overflow-wrap:anywhere; }
 #v-body { flex:1; min-height:0; overflow:auto; user-select:text; border:1px solid var(--bd); border-radius:8px; padding:10px 14px; }
-#v-body pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; background:none; padding:0; }
+#v-body:not(.md) > pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; background:none; color:var(--tx); padding:0; }
+#v-body.md { line-height:1.6; }
+#v-body.md pre { background:var(--soft2); color:var(--tx); border:1px solid var(--bd); }
+#v-body.md h1, #v-body.md h2, #v-body.md h3, #v-body.md h4, #v-body.md h5, #v-body.md h6 { margin:1em 0 .5em; line-height:1.3; }
+#v-body.md > :first-child { margin-top:0; }
+#v-body.md h1 { font-size:1.7em; padding-bottom:.25em; border-bottom:1px solid var(--bd); }
+#v-body.md h2 { font-size:1.4em; padding-bottom:.2em; border-bottom:1px solid var(--bd); }
+#v-body.md h3 { font-size:1.18em; }
+#v-body.md table { display:block; overflow-x:auto; border-collapse:collapse; margin:.4em 0 .8em; }
+#v-body.md th, #v-body.md td { border:1px solid var(--bd2); padding:4px 10px; text-align:left; overflow-wrap:normal; }
+#v-body.md th { background:var(--soft2); }
+#v-body.md hr { border:0; border-top:1px solid var(--bd2); margin:1em 0; }
 a.md-file::before { content:"📎 "; }
 #d-comment-box #d-attach { opacity:1; pointer-events:auto; border:0; background:transparent; cursor:pointer; padding:0 4px; }
 #d-comment-box #d-send:disabled { opacity:.5; }

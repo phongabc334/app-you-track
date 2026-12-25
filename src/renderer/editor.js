@@ -25,23 +25,57 @@ const Ed = (() => {
     return s.replace(/\u0000(\d+)\u0000/g, (_, i) => '<code>' + esc(codes[i]) + '</code>');
   }
 
-  function mdToHtml(md) {
+  // Bảng và danh sách lồng nhau chỉ dùng cho khung xem file .md: bộ soạn thảo chưa chuyển ngược được hai thứ này về Markdown
+  const cellsOf = l => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'));
+  const isTableRule = l => /\|/.test(l || '') && cellsOf(l).every(c => /^:?-+:?$/.test(c));
+  function tableHtml(head, rule, rows) {
+    const align = cellsOf(rule).map(c => (/^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : ''));
+    const row = (l, tag) => { const c = cellsOf(l); return '<tr>' + align.map((a, n) => `<${tag}${a ? ' style="text-align:' + a + '"' : ''}>${inline(c[n] || '')}</${tag}>`).join('') + '</tr>'; };
+    return '<table><thead>' + row(head, 'th') + '</thead><tbody>' + rows.map(r => row(r, 'td')).join('') + '</tbody></table>';
+  }
+  function nestedList(lines) {
+    let out = '';
+    const open = []; // các cấp đang mở: { indent, tag }
+    for (const line of lines) {
+      const m = /^(\s*)([-*+]|\d+\.)\s?(.*)/.exec(line);
+      if (!m) { out += '<br>' + inline(line.trim()); continue; } // dòng viết tiếp của mục phía trên
+      const indent = m[1].replace(/\t/g, '    ').length, tag = /\d/.test(m[2]) ? 'ol' : 'ul';
+      while (open.length && indent < open[open.length - 1].indent) out += '</li></' + open.pop().tag + '>';
+      const top = open[open.length - 1];
+      if (!top || indent > top.indent) { open.push({ indent, tag }); out += '<' + tag + '>'; } else out += '</li>';
+      out += '<li>' + inline(m[3].replace(/^\[ \]\s/, '☐ ').replace(/^\[[xX]\]\s/, '☑ '));
+    }
+    while (open.length) out += '</li></' + open.pop().tag + '>';
+    return out;
+  }
+
+  function mdToHtml(md, full = false) {
     const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
     const isList = l => /^\s*([-*+]|\d+\.)\s/.test(l + ' ');
     let out = '', i = 0, m;
     while (i < lines.length) {
       const l = lines[i];
-      if (/^```/.test(l)) {
+      const fence = full ? /^\s*(```|~~~)/ : /^```/;
+      if (fence.test(l)) {
         const buf = [];
-        for (i++; i < lines.length && !/^```/.test(lines[i]); i++) buf.push(lines[i]);
+        for (i++; i < lines.length && !fence.test(lines[i]); i++) buf.push(lines[i]);
         i++;
         out += '<pre><code>' + esc(buf.join('\n')) + '</code></pre>';
       } else if (!l.trim()) i++;
-      else if ((m = /^(#{1,4})\s+(.*)/.exec(l))) { out += `<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`; i++; }
+      else if (full && l.includes('|') && isTableRule(lines[i + 1])) {
+        const rows = [], rule = lines[i + 1];
+        for (i += 2; i < lines.length && lines[i].includes('|') && lines[i].trim(); i++) rows.push(lines[i]);
+        out += tableHtml(l, rule, rows);
+      }
+      else if ((m = /^(#{1,6})\s+(.*)/.exec(l))) { out += `<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`; i++; }
       else if (/^\s*>/.test(l)) {
         const buf = [];
         for (; i < lines.length && /^\s*>/.test(lines[i]); i++) buf.push(lines[i].replace(/^\s*>\s?/, ''));
-        out += '<blockquote>' + mdToHtml(buf.join('\n')) + '</blockquote>';
+        out += '<blockquote>' + mdToHtml(buf.join('\n'), full) + '</blockquote>';
+      } else if (full && isList(l) && !/^(\*{3,}|-{3,})\s*$/.test(l)) {
+        const buf = [];
+        for (; i < lines.length && (isList(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && !fence.test(lines[i]))); i++) buf.push(lines[i]);
+        out += nestedList(buf);
       } else if (isList(l)) {
         const ordered = /^\s*\d+\./.test(l), items = [];
         for (; i < lines.length && isList(lines[i]); i++) items.push(lines[i].replace(/^\s*([-*+]|\d+\.)\s?/, ''));
@@ -50,7 +84,7 @@ const Ed = (() => {
       } else if (/^(-{3,}|\*{3,})\s*$/.test(l)) { out += '<hr>'; i++; }
       else {
         const buf = [];
-        for (; i < lines.length && lines[i].trim() && !/^```|^#{1,4}\s|^\s*>/.test(lines[i]) && !isList(lines[i]); i++) buf.push(lines[i]);
+        for (; i < lines.length && lines[i].trim() && !fence.test(lines[i]) && !/^#{1,6}\s|^\s*>/.test(lines[i]) && !isList(lines[i]) && !(full && buf.length && isTableRule(lines[i + 1])); i++) buf.push(lines[i]);
         out += '<p>' + buf.map(inline).join('<br>') + '</p>';
       }
     }
@@ -124,7 +158,7 @@ const Ed = (() => {
     }
   }
   const render = md => mdToHtml(md);
-  const renderInto = (el, md) => { el.innerHTML = mdToHtml(md); hydrate(el); };
+  const renderInto = (el, md, full) => { el.innerHTML = mdToHtml(md, full); hydrate(el); };
 
   // ---------- Chọn emoji ----------
   let pop = null;

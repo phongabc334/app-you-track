@@ -561,7 +561,7 @@ async function openFile(f) {
   try {
     const text = await api.fetchText(f.url);
     if (viewing !== f) return;
-    if (/\.(md|markdown)$/i.test(f.name)) { body.className = 'md'; Ed.renderInto(body, text); }
+    if (/\.(md|markdown)$/i.test(f.name)) { body.className = 'md'; Ed.renderInto(body, text, true); }
     else body.replaceChildren(el('pre', '', text));
     body.scrollTop = 0;
   } catch (e) { if (viewing === f) body.textContent = tr('viewer.error', clean(e)); }
