@@ -194,6 +194,13 @@ body.compact form { gap:8px; padding:14px; }
 #lb-img { width:100%; height:100%; object-fit:contain; cursor:zoom-in; }
 #lb-img.actual { width:auto; height:auto; max-width:none; max-height:none; cursor:zoom-out; }
 #lb-stage:has(#lb-img.actual) { place-items:start; }
+#lb-tools { display:flex; gap:8px; padding:10px 12px 2px; }
+#lb-tools button, .lb-nav { background:rgba(40,48,60,.8); color:#fff; border:0; }
+.lb-nav { position:absolute; top:50%; transform:translateY(-50%); z-index:2; font-size:28px; line-height:1; padding:10px 14px; }
+.lb-nav[hidden] { display:none; }
+#lb-prev { left:12px; }
+#lb-next { right:12px; }
+#lb-stage:not(:has(#lb-img.actual)) { grid-template:minmax(0,1fr) / minmax(0,1fr); }
 #lb-hint { text-align:center; padding:6px; font-size:.86em; color:#9aa6b8; }
 
 /* ---- Màn chi tiết: to theo kích thước màn hình ---- */

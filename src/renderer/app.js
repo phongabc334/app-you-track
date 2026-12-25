@@ -1110,18 +1110,68 @@ api.updateState().then(s => {
 });
 $('#upd-check').onclick = () => api.updateCheck();
 
-// Bấm vào ảnh để xem cỡ gốc / thu nhỏ lại
-document.addEventListener('click', e => { const i = e.target.closest?.('.md img.md-img'); if (i && i.src && i.classList.contains('md-img') && !i.classList.contains('broken')) openLightbox(i.src, i.alt); });
-function openLightbox(src, alt) {
-  const dlg = $('#lightbox'), img = $('#lb-img');
-  img.src = src; img.alt = alt || '';
-  img.classList.remove('actual');
-  $('#lb-hint').textContent = tr('image.zoomHint');
-  dlg.showModal();
+// Bấm vào ảnh để xem phóng to; ← → chuyển giữa các ảnh cùng màn chi tiết; sao chép / lưu bằng nút, phím tắt hoặc chuột phải
+const shownImg = i => i && i.src && !i.classList.contains('broken');
+let lbList = [], lbAt = 0;
+document.addEventListener('click', e => { const i = e.target.closest?.('.md img.md-img'); if (shownImg(i)) openLightbox(i); });
+function openLightbox(img) {
+  // danh sách theo đúng thứ tự trên màn hình; cùng một ảnh chèn nhiều chỗ chỉ tính một lần
+  const all = [...(img.closest('dialog') || document).querySelectorAll('.md img.md-img')].filter(shownImg);
+  lbList = [...new Map(all.map(i => [i.src, { src: i.src, alt: i.alt }])).values()];
+  showImage(lbList.findIndex(x => x.src === img.src));
+  $('#lightbox').showModal();
 }
-$('#lb-img').onclick = e => { e.stopPropagation(); const a = $('#lb-img').classList.toggle('actual'); $('#lb-hint').textContent = a ? tr('image.actualHint') : tr('image.zoomHint'); };
-$('#lightbox').onclick = e => { if (e.target.id !== 'lb-img') $('#lightbox').close(); };
+function showImage(n) {
+  lbAt = (n + lbList.length) % lbList.length;
+  const img = $('#lb-img');
+  img.src = lbList[lbAt].src; img.alt = lbList[lbAt].alt || '';
+  img.classList.remove('actual');
+  $('#lb-prev').hidden = $('#lb-next').hidden = lbList.length < 2;
+  lbHint();
+}
+function lbHint(msg) {
+  const zoom = $('#lb-img').classList.contains('actual') ? tr('image.actualHint') : tr('image.zoomHint');
+  $('#lb-hint').textContent = msg || (lbList.length > 1 ? `${lbAt + 1}/${lbList.length} · ← → · ` : '') + zoom;
+}
+async function copyImage(src) { // clipboard chỉ nhận PNG/JPEG: vẽ lại thành PNG để GIF, WebP, SVG cũng chép được
+  const i = new Image();
+  i.src = src;
+  await i.decode();
+  const c = document.createElement('canvas');
+  c.width = i.naturalWidth; c.height = i.naturalHeight;
+  c.getContext('2d').drawImage(i, 0, 0);
+  await api.copyImage(c.toDataURL('image/png'));
+}
+async function imageAction(action, { src, alt }) {
+  const say = m => ($('#lightbox').open ? lbHint(m) : ($('#d-msg').textContent = m));
+  try {
+    if (action === 'copy') { await copyImage(src); say(tr('image.copied')); }
+    else if (action === 'save') { const file = await api.saveImage(src, alt); if (file) say(tr('image.saved', file)); }
+  } catch (e) { say(tr('common.error', clean(e))); }
+}
+document.addEventListener('contextmenu', async e => {
+  const i = e.target.closest?.('.md img.md-img, #lb-img');
+  if (!shownImg(i)) return;
+  e.preventDefault();
+  const pic = { src: i.src, alt: i.alt };
+  const action = await api.imageMenu();
+  if (action) imageAction(action, pic);
+});
+$('#lb-img').onclick = e => { e.stopPropagation(); $('#lb-img').classList.toggle('actual'); lbHint(); };
+$('#lightbox').onclick = e => { if (e.target.id !== 'lb-img' && !e.target.closest('button')) $('#lightbox').close(); };
 $('#lb-close').onclick = () => $('#lightbox').close();
+$('#lb-prev').onclick = () => showImage(lbAt - 1);
+$('#lb-next').onclick = () => showImage(lbAt + 1);
+$('#lb-copy').onclick = () => imageAction('copy', lbList[lbAt]);
+$('#lb-save').onclick = () => imageAction('save', lbList[lbAt]);
+$('#lightbox').addEventListener('keydown', e => {
+  const mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
+  if (!mod && !e.altKey && (key === 'arrowleft' || key === 'arrowright')) showImage(lbAt + (key === 'arrowleft' ? -1 : 1));
+  else if (mod && key === 'c') imageAction('copy', lbList[lbAt]);
+  else if (mod && key === 's') imageAction('save', lbList[lbAt]);
+  else return;
+  e.preventDefault();
+});
 
 // ---------- Cài đặt: mục con ----------
 function showSec(sec) {

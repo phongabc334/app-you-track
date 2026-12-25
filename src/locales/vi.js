@@ -300,6 +300,12 @@
   'chip.help': 'Hệ thống kiểm tra lúc {0} mỗi ngày làm việc. Không có việc nào chưa đóng (Task, Feature, User Story, Bug; không tính On Hold) sẽ bị ghi nhận "Không có việc".',
 
   // xem ảnh
+  'image.copy': 'Sao chép ảnh',
+  'image.save': 'Lưu ảnh…',
+  'image.copied': 'Đã sao chép ảnh',
+  'image.saved': 'Đã lưu: {0}',
+  'image.copyFailed': 'Không sao chép được ảnh này',
+  'image.saveFailed': 'Không lưu được ảnh này',
   'image.zoomHint': 'Bấm vào ảnh để xem cỡ gốc · Esc hoặc bấm nền để đóng',
   'image.actualHint': 'Đang xem cỡ gốc (cuộn để di chuyển) · bấm lại để vừa khung',
 

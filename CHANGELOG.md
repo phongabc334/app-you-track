@@ -3,6 +3,9 @@
 Mỗi bản một mục `## <version>`. CI đưa mục này vào ghi chú Release, app hiện lại ở Cài đặt → Cập nhật.
 Thêm mục mới trước khi tăng version trong package.json.
 
+## 1.0.28
+- Xem ảnh trong chi tiết task: chuyển ảnh bằng ← →, sao chép và lưu ảnh (nút, Ctrl+C / Ctrl+S, chuột phải).
+
 ## 1.0.27
 - Nhắc lần cuối khi còn dưới 30 phút làm việc trước hạn (bật sẵn, đổi số phút ở Cài đặt → Thông báo).
 

@@ -300,6 +300,12 @@
   'chip.help': 'The system checks at {0} every working day. Having no open task (Task, Feature, User Story, Bug; On Hold excluded) is recorded as "No task".',
 
   // xem ảnh
+  'image.copy': 'Copy image',
+  'image.save': 'Save image…',
+  'image.copied': 'Image copied',
+  'image.saved': 'Saved: {0}',
+  'image.copyFailed': 'Cannot copy this image',
+  'image.saveFailed': 'Cannot save this image',
   'image.zoomHint': 'Click the image for full size · Esc or click outside to close',
   'image.actualHint': 'Full size (scroll to move) · click again to fit',
 

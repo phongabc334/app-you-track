@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, shell, nativeImage, screen, dialog, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, shell, nativeImage, screen, dialog, session, clipboard } = require('electron');
 const log = require('./logger');
 const updater = require('./updater');
 const path = require('path');
@@ -471,6 +471,29 @@ ipcMain.handle('log:open', () => shell.openPath(log.dir()));
 ipcMain.handle('log:clear', () => { log.clear(); return true; });
 ipcMain.on('log:client', (_e, level, msg) => (level === 'error' ? log.error : log.info)('ui', String(msg).slice(0, 2000)));
 ipcMain.handle('file:image', (_e, url) => client().fetchFile(url));
+// Ảnh đang xem: menu chuột phải, sao chép, lưu ra file. Ảnh đã được giao diện tải sẵn dạng data URL.
+ipcMain.handle('image:menu', e => new Promise(done => {
+  let picked = null;
+  Menu.buildFromTemplate([
+    { label: tr('image.copy'), click: () => { picked = 'copy'; } },
+    { label: tr('image.save'), click: () => { picked = 'save'; } },
+  ]).popup({ window: BrowserWindow.fromWebContents(e.sender), callback: () => setImmediate(() => done(picked)) });
+}));
+ipcMain.handle('image:copy', (_e, png) => {
+  const img = nativeImage.createFromDataURL(String(png));
+  if (img.isEmpty()) throw new Error(tr('image.copyFailed'));
+  clipboard.writeImage(img);
+});
+ipcMain.handle('image:save', async (e, url, name) => {
+  const m = /^data:image\/([\w.+-]+);base64,(.*)$/.exec(String(url));
+  if (!m) throw new Error(tr('image.saveFailed'));
+  const ext = { jpeg: 'jpg', 'svg+xml': 'svg' }[m[1]] || m[1];
+  const base = path.basename(String(name || '')).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/\.(png|jpe?g|gif|webp|bmp|svg)$/i, '') || 'image';
+  const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), { title: tr('image.save'), defaultPath: path.join(app.getPath('downloads'), base + '.' + ext), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, Buffer.from(m[2], 'base64'));
+  return r.filePath;
+});
 ipcMain.handle('tasks:detail', (_e, id) => client().detail(id));
 ipcMain.handle('tasks:history', (_e, id) => client().history(id));
 ipcMain.handle('tasks:comment', (_e, id, text) => client().addComment(id, text));
