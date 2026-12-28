@@ -241,6 +241,7 @@ async function openDetail(t, { push = false } = {}) {
   for (const id of ['#d-comments', '#d-history', '#d-cm-count', '#d-hs-count']) $(id).replaceChildren();
   $('#d-links').replaceChildren();
   $('#d-msg').textContent = '';
+  openDSched(t);
   commentEd ||= Ed.createEditor($('#d-comment-box'), { placeholder: tr('detail.commentPlaceholder'), onFiles: addCommentFiles, onSubmit: () => $('#d-comment-form').requestSubmit() });
   $('#d-comment-box .ed-bar').append($('#d-send')); // nút gửi nằm cùng hàng với thanh định dạng
   $('#d-comment-box .ed-sp').before($('#d-attach'));
@@ -426,6 +427,7 @@ async function loadDetail(toEnd = false) {
     const d = await api.taskDetail(id);
     if (id !== detailId) return; // đã mở task khác
     renderMeta(d);
+    setDSchedInfo(d);
     const lk = $('#d-links');
     lk.replaceChildren();
     for (const l of d.links || []) {
@@ -1574,7 +1576,7 @@ function openSchedule() {
   if (!$('#sc-time').value) $('#sc-time').value = toLocalInput(Math.ceil((Date.now() + 36e5) / 36e5) * 36e5);
   $('#sc-msg').textContent = '';
   loadScStates();
-  api.schedList().then(l => { schedules = l; renderSchedules(); });
+  api.schedList().then(l => { schedules = l; renderSchedules(); renderDSched(); });
 }
 function renderSchedules() {
   const ul = $('#sc-list');
@@ -1627,4 +1629,86 @@ api.onSched(l => {
   const cur = scEditing && l.find(s => s.id === scEditing.id);
   if (scEditing && (!cur || cur.status === 'done' || cur.status === 'running')) setScEditing(null);
   else renderSchedules();
+  renderDSched();
 });
+
+// ---- Hẹn giờ ngay trong chi tiết task: xem, đặt, sửa, xóa ----
+let dsTask = null, dsDue = null, dsEditing = null; // dsEditing: id mục đang sửa
+function openDSched(t) {
+  dsTask = { id: t.id, key: t.key, summary: t.summary, project: t.project || String(t.key).replace(/-\d+$/, ''), state: t.state };
+  dsDue = t.due ?? null;
+  closeDSchedForm();
+  renderDSched();
+  api.schedList().then(l => { schedules = l || []; renderDSched(); });
+}
+// trạng thái và Hạn mới nhất lấy từ chi tiết task (mở qua link thì chưa có sẵn)
+function setDSchedInfo(d) {
+  for (const f of d.customFields || []) {
+    if (/^(trạng thái|state)$/i.test(f.name)) dsTask.state = f.value?.name ?? dsTask.state;
+    else if (/^hạn$|due/i.test(f.name) && typeof f.value === 'number') dsDue = f.value;
+  }
+}
+function closeDSchedForm() {
+  dsEditing = null;
+  $('#d-sc-form').hidden = true;
+  $('#d-sc-new').hidden = false;
+  $('#d-sc-msg').textContent = '';
+}
+async function openDSchedForm(s) {
+  const t = dsTask, sel = $('#d-sc-state');
+  closeDSchedForm();
+  dsEditing = s?.id || null;
+  $('#d-sc-new').hidden = true;
+  $('#d-sc-form').hidden = false;
+  $('#d-sc-save').textContent = tr(s ? 'sched.save' : 'sched.add');
+  // mặc định 1 phút trước Hạn; không có Hạn hoặc đã qua thì lấy đầu giờ kế tiếp
+  const before = dsDue ? dsDue - 60e3 : 0;
+  $('#d-sc-time').value = toLocalInput(s ? s.at : before > Date.now() ? before : Math.ceil((Date.now() + 36e5) / 36e5) * 36e5);
+  sel.replaceChildren(new Option(tr('create.choose'), ''));
+  renderDSched();
+  try {
+    const list = await api.taskStates(t.id, t.project);
+    if (t !== dsTask || dsEditing !== (s?.id || null)) return; // đã đổi task hoặc đổi mục đang sửa
+    sel.append(...list.filter(x => x !== t.state || x === s?.state).map(x => new Option(x, x)));
+    if (s) sel.value = s.state;
+  } catch (e) { $('#d-sc-msg').textContent = tr('common.error', clean(e)); }
+}
+function renderDSched() {
+  if (!dsTask) return;
+  const mine = schedules.filter(s => s.taskId === dsTask.id);
+  const on = mine.some(s => s.status === 'pending' || s.status === 'running');
+  const status = $('#d-sc-status');
+  status.textContent = tr(on ? 'sched.on' : 'sched.off');
+  status.className = 'badge' + (on ? ' soon' : '');
+  const when = ms => new Date(ms).toLocaleString(I18n.locale(), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  $('#d-sc-list').replaceChildren(...mine.map(s => {
+    const li = el('li', 'sc ' + s.status + (s.id === dsEditing ? ' editing' : ''));
+    const info = el('div', 'sc-info');
+    info.append(el('span', '', tr('sched.line', s.state, when(s.at))), el('small', s.status === 'failed' ? 'err' : '', ({ pending: tr('sched.st.pending'), running: tr('sched.st.running'), done: tr('sched.st.done'), failed: tr('sched.st.failed'), missed: tr('sched.st.missed') })[s.status] + (s.error ? ': ' + s.error : '')));
+    li.append(info);
+    const btn = (text, fn) => { const b = el('button', '', text); b.type = 'button'; b.onclick = fn; li.append(b); };
+    if (s.status !== 'done' && s.status !== 'running') btn(tr('sched.edit'), () => openDSchedForm(s));
+    if (s.status !== 'running') btn(tr('sched.delete'), () => {
+      if (s.status === 'pending' && !confirm(tr('sched.confirmDelete', dsTask.key, s.state))) return;
+      if (s.id === dsEditing) closeDSchedForm();
+      api.schedRemove(s.id);
+    });
+    return li;
+  }));
+}
+$('#d-sc-new').onclick = () => openDSchedForm();
+$('#d-sc-cancel').onclick = () => { closeDSchedForm(); renderDSched(); };
+$('#d-sc-save').onclick = async () => {
+  const t = dsTask, state = $('#d-sc-state').value, at = new Date($('#d-sc-time').value).getTime(), msg = $('#d-sc-msg');
+  if (!state) { msg.textContent = tr('create.errScState'); return; }
+  if (!(at > Date.now())) { msg.textContent = tr('sched.errPast'); return; }
+  if (isResolvedName(state) && !confirm(tr('sched.confirmResolve', t.key, state))) return;
+  const d = { taskId: t.id, key: t.key, summary: t.summary, project: t.project, state, at };
+  try {
+    if (dsEditing) await api.schedEdit(dsEditing, d); else await api.schedAdd(d);
+    schedules = (await api.schedList()) || schedules;
+    if (t !== dsTask) return;
+    closeDSchedForm();
+    renderDSched();
+  } catch (e) { msg.textContent = /duplicate/.test(e.message) ? tr('sched.errDup') : tr('common.error', clean(e)); }
+};

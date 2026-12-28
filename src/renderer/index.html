@@ -331,6 +331,16 @@
       </section>
       <section>
         <div id="d-meta" class="dgrid"></div>
+        <div id="d-sc">
+          <h4><span data-i18n="sched.title"></span> <span id="d-sc-status" class="badge"></span><button type="button" id="d-sc-new" data-i18n="sched.add"></button></h4>
+          <ul id="d-sc-list" class="plainlist"></ul>
+          <div id="d-sc-form" hidden>
+            <label><span data-i18n="sched.state"></span> <select id="d-sc-state"></select></label>
+            <label><span data-i18n="sched.time"></span> <input id="d-sc-time" type="datetime-local"></label>
+            <div class="actions"><button type="button" class="primary" id="d-sc-save"></button><button type="button" id="d-sc-cancel" data-i18n="common.cancel"></button></div>
+          </div>
+          <small id="d-sc-msg" class="msg"></small>
+        </div>
         <h4><span data-i18n="detail.history"></span> <b id="d-hs-count"></b></h4>
         <div id="d-history"></div>
       </section>

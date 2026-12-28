@@ -3,6 +3,9 @@
 Mỗi bản một mục `## <version>`. CI đưa mục này vào ghi chú Release, app hiện lại ở Cài đặt → Cập nhật.
 Thêm mục mới trước khi tăng version trong package.json.
 
+## 1.0.33
+- Chi tiết task: xem task có đang hẹn giờ đổi trạng thái không, đặt, sửa và xóa hẹn giờ.
+
 ## 1.0.32
 - Tạo task: hẹn giờ đổi trạng thái ngay trên form, mặc định 1 phút trước Hạn.
 
