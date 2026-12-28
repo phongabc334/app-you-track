@@ -423,7 +423,19 @@ ipcMain.handle('tasks:states', async (_e, id, project) => {
 ipcMain.handle('tasks:setState', async (_e, id, state) => { await client().setState(id, state); return refresh({ silent: true, touched: id }); });
 ipcMain.handle('tasks:create', async (_e, data) => {
   const before = new Set(cache.tasks.map(t => t.key));
-  try { await client().createTask(data); } finally {
+  // Hẹn giờ đổi trạng thái chọn ngay lúc tạo: thêm khi đã có task, kể cả khi bước sau (đính kèm…) bị lỗi
+  const addSchedule = issue => {
+    const sc = data.schedule;
+    if (!sc || !issue) return;
+    try {
+      scheduler.add({ task: { id: issue.id, key: issue.idReadable, summary: data.summary, project: sc.project }, at: sc.at, state: sc.state });
+    } catch (e) { throw new Error(tr('error.createdBut', issue.idReadable, tr('error.schedule', e.message === 'past' ? tr('sched.errPast') : e.message))); }
+  };
+  try {
+    let issue;
+    try { issue = await client().createTask(data); } catch (e) { addSchedule(e.issue); throw e; }
+    addSchedule(issue);
+  } finally {
     await refresh({ silent: true }); // task có thể đã tạo dù bước sau lỗi
     // việc do chính mình vừa tạo trong app thì không báo "được giao việc mới"
     if (seen?.assigned) { seen.assigned.push(...cache.tasks.map(t => t.key).filter(k => !before.has(k))); saveJson('seen.json', seen); }

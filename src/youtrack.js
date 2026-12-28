@@ -420,7 +420,7 @@ class YouTrack {
     for (const f of files) try { await this.uploadAttachment(issue.id, f); } catch (e) { problems.push(tr('error.upload', f.name, e.message)); }
     if (problems.length) log.error('createTask', 'Các bước sau khi tạo bị lỗi', { key: issue.idReadable, problems });
     else log.info('createTask', 'Hoàn tất ' + issue.idReadable);
-    if (problems.length) throw new Error(tr('error.createdBut', issue.idReadable, problems.join('; ')));
+    if (problems.length) throw Object.assign(new Error(tr('error.createdBut', issue.idReadable, problems.join('; '))), { issue }); // task đã tạo: nơi gọi vẫn hẹn giờ được
     return issue;
   }
 

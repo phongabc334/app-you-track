@@ -64,6 +64,14 @@
           <small id="n-rel-help"></small>
           <label id="n-parent-wrap" hidden><span data-i18n="create.parentLabel"></span> <select id="n-parent"></select></label>
         </div>
+        <div id="n-sc-box" class="relbox" hidden>
+          <label class="row"><input id="n-sc-on" type="checkbox"> <span data-i18n="create.schedule"></span></label>
+          <div id="n-sc-wrap" class="fgrid" hidden>
+            <label><span data-i18n="sched.state"></span> <select id="n-sc-state"></select></label>
+            <label><span data-i18n="sched.time"></span> <input id="n-sc-time" type="datetime-local"></label>
+          </div>
+          <small id="n-sc-help" data-i18n="create.scheduleHelp" hidden></small>
+        </div>
         <div id="n-errors" class="hint err" hidden></div>
         <div class="actions"><button class="primary" data-i18n="nav.newTask"></button><span id="n-msg"></span></div>
       </form>

@@ -667,10 +667,35 @@ let dueAuto = true;
 function autoDue() {
   const est = ctl('Estimation'), due = ctl('Hạn');
   if (!dueAuto || !est || !due || due === document.activeElement) return;
-  if (est.disabled || !est.value.trim()) { due.value = nextDefaultDue(); return; }
+  if (est.disabled || !est.value.trim()) { due.value = nextDefaultDue(); syncScTime(); return; }
   const m = Rules.parseEstimateMin(est.value);
   if (m > 0 && m <= Rules.MAX_ESTIMATE_MIN) due.value = dueInput(Rules.addWorkMinutes(Date.now(), m)); // đang gõ dở / sai định dạng thì để nguyên
+  syncScTime();
 }
+
+// ---- Hẹn giờ đổi trạng thái ngay khi tạo task ----
+// Giờ hẹn mặc định = 1 phút trước Hạn và chạy theo Hạn; người dùng đã sửa tay thì giữ nguyên, xóa trống thì tự tính lại.
+let scAuto = true;
+function syncScTime() {
+  const due = ctl('Hạn')?.value;
+  if (scAuto && $('#n-sc-time') !== document.activeElement) $('#n-sc-time').value = due ? toLocalInput(new Date(due).getTime() - 60e3) : '';
+}
+function fillScNew() {
+  const f = projFields.find(x => /^state/.test(x.ft)), sel = $('#n-sc-state'), keep = sel.value;
+  $('#n-sc-box').hidden = !f?.options.length;
+  sel.replaceChildren(new Option(tr('create.choose'), ''), ...(f?.options || []).map(o => new Option(o.label, o.value)));
+  if (f?.options.some(o => o.value === keep)) sel.value = keep;
+  syncScTime();
+}
+function refreshScNew() {
+  $('#n-sc-wrap').hidden = $('#n-sc-help').hidden = !$('#n-sc-on').checked;
+  syncScTime();
+}
+$('#n-sc-on').onchange = refreshScNew;
+$('#n-sc-time').oninput = () => { scAuto = !$('#n-sc-time').value; };
+// null = không hẹn giờ
+const readScNew = () => ($('#n-sc-on').checked && !$('#n-sc-box').hidden
+  ? { state: $('#n-sc-state').value, at: new Date($('#n-sc-time').value).getTime(), project: projShort() } : null);
 setInterval(() => ctl('Estimation')?.value.trim() && autoDue(), 15e3); // form mở lâu thì hạn vẫn tính theo thời điểm hiện tại
 
 function fieldEl(f, i) {
@@ -690,7 +715,7 @@ function fieldEl(f, i) {
     c.type = { date: 'date', datetime: 'datetime-local', number: 'number' }[f.kind] || 'text';
     if (f.kind === 'number') c.step = 'any';
     if (f.kind === 'period') c.placeholder = tr('create.estimationExample');
-    if (norm(f.name) === 'hạn') { c.value = nextDefaultDue(); dueAuto = true; c.oninput = () => { dueAuto = !c.value; }; }
+    if (norm(f.name) === 'hạn') { c.value = nextDefaultDue(); dueAuto = true; c.oninput = () => { dueAuto = !c.value; syncScTime(); }; }
     if (norm(f.name) === 'estimation') c.oninput = autoDue;
   }
   c.dataset.i = i;
@@ -813,6 +838,7 @@ async function loadFields() {
     box.replaceChildren(...els.filter((e, i) => !isAuto(e, i)), ...els.filter(isAuto)); // field hệ thống tự điền xếp cuối
     for (const n of new Set(['Loại việc', ...fields.filter(f => f.when).map(f => f.when.field)])) { const c = ctl(n); if (c) c.onchange = refreshHint; }
     refreshHint();
+    fillScNew();
     await loadParents();
   } catch (e) { box.textContent = tr('create.fieldsError', clean(e)); }
 }
@@ -911,6 +937,9 @@ async function validateNew(fields) {
   if (pk && po?.dataset.due && !empty(due) && due > Number(po.dataset.due)) {
     errs.push(tr('create.errDueAfterParent', pk, new Date(Number(po.dataset.due)).toLocaleString(I18n.locale())));
   }
+  const sc = readScNew();
+  if (sc && !sc.state) errs.push(tr('create.errScState'));
+  else if (sc && !(sc.at > Date.now())) errs.push(tr('sched.errPast'));
   return errs;
 }
 
@@ -929,21 +958,26 @@ $('#new-form').onsubmit = async e => {
   const est = fields.find(f => norm(f.name) === 'estimation'), type = fields.find(f => norm(f.name) === 'loại việc')?.value, sv = reqMap && reqMap[type];
   const needEst = sv ? sv.fields.some(n => norm(n) === 'estimation') : !noEst(type);
   if (est && !est.value && needEst && !$('#n-ischild').checked && !confirm(tr('create.confirmNoEst'))) { $('#n-msg').textContent = ''; return; }
+  const sc = readScNew();
+  if (sc && isResolvedName(sc.state) && !confirm(tr('create.confirmScResolve', sc.state))) { $('#n-msg').textContent = ''; return; }
   $('#n-msg').textContent = tr('create.creating');
   try {
     const files = await Promise.all(attachments.map(async a => ({ name: a.name, type: a.type, data: await a.file.arrayBuffer() })));
     data = await api.createTask({
       projectId: $('#n-project').value, summary: $('#n-summary').value.trim(), description: descEd.getMarkdown(),
-      fields, assignMe: !projFields.some(f => norm(f.name) === 'assignee'), parentKey: $('#n-parent').value, files,
+      fields, assignMe: !projFields.some(f => norm(f.name) === 'assignee'), parentKey: $('#n-parent').value, files, schedule: sc,
     });
     $('#n-summary').value = '';
     descEd.clear();
     $('#n-ischild').checked = false;
     refreshRelation();
+    $('#n-sc-on').checked = false;
+    scAuto = true;
+    refreshScNew();
     attachments = [];
     renderFiles();
     await loadFields(); // đồng thời nạp lại danh sách việc cha (có thể vừa tạo việc cha mới)
-    $('#n-msg').textContent = tr('create.created');
+    $('#n-msg').textContent = tr(sc ? 'create.createdSched' : 'create.created');
     render();
     document.dispatchEvent(new Event('task:created')); // tab Bảng đóng hộp tạo task và tải lại
   } catch (err) { $('#n-msg').textContent = ''; showErrors(tr('common.error', clean(err))); }
