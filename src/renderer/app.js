@@ -28,6 +28,27 @@ const kind = t => {
   if (dl <= now) return 'over';
   return Rules.workMinutesBetween(now, dl) < (settings.warnWorkHours || 8) * 60 ? 'soon' : 'ok';
 };
+// ---- Đếm ngược: còn lại / đã quá bao lâu (giờ đồng hồ); tự cập nhật mọi phần tử có data-until ----
+function remainText(ms) {
+  const left = ms - Date.now(), m = left > 0 ? Math.ceil(left / 60e3) : Math.floor(-left / 60e3);
+  const span = m < 60 ? tr('time.min', m) : m < 1440 ? tr('time.hm', Math.floor(m / 60), m % 60) : tr('time.dh', Math.floor(m / 1440), Math.floor(m % 1440 / 60));
+  return left > 0 ? tr('time.left', span) : tr('time.late', span);
+}
+function paintCountdown(e) {
+  const left = Number(e.dataset.until) - Date.now();
+  // hẹn giờ đã đến giờ thì đang chờ app đổi, không tính là "quá"
+  e.textContent = '⏳ ' + (left <= 0 && e.dataset.sched ? tr('time.now') : remainText(Number(e.dataset.until)));
+  e.classList.toggle('late', left <= 0 && !e.dataset.sched);
+  e.classList.toggle('near', left > 0 && left <= 30 * 60e3);
+}
+function countdown(ms, cls = '', sched = false) {
+  const e = el('span', 'countdown ' + cls);
+  e.dataset.until = ms;
+  if (sched) e.dataset.sched = '1';
+  paintCountdown(e);
+  return e;
+}
+setInterval(() => document.querySelectorAll('[data-until]').forEach(paintCountdown), 10e3);
 const fmtEst = m => (m == null ? '' : Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : ''));
 const dueInput = ms => { if (dateOnly(ms)) return new Date(ms).toISOString().slice(0, 10) + 'T' + Rules.DEFAULT_DUE_TIME; const d = new Date(ms); return dueStr(ms) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes()); };
 const WORK_HOURS_TEXT = tr('common.workHours');
@@ -152,6 +173,7 @@ function rowEl(t, k) {
   if (others.length) meta.append(el('span', 'assignee', ' · ' + tr('list.assignedTo', others.map(u => u.name).join(', '))));
   const miss = Rules.missingKI(t);
   if (miss.length) meta.append(el('span', 'miss', '  ' + tr('list.missingKi', miss.map(n => I18n.field(n)).join(', '))));
+  if (!t.resolved && t.due != null) meta.append(' · ', countdown(deadline(t.due)));
   sum.append(el('div', '', t.summary), meta);
   sum.title = tr('list.viewDetail');
   sum.onclick = () => openDetail(t);
@@ -359,7 +381,9 @@ function renderMeta(d) {
     const t = fieldText(f);
     if (t == null) continue;
     const isDue = /^hạn$|due/i.test(f.name) && typeof f.value === 'number';
-    cells.push(cell(I18n.field(f.name), t, isDue && !d.resolved && f.value < Date.now() ? 'over' : /^(trạng thái|state)$/i.test(f.name) ? 'state' : ''));
+    const c = cell(I18n.field(f.name), t, isDue && !d.resolved && f.value < Date.now() ? 'over' : /^(trạng thái|state)$/i.test(f.name) ? 'state' : '');
+    if (isDue && !d.resolved) c.append(countdown(deadline(f.value)));
+    cells.push(c);
   }
   box.replaceChildren(...cells);
 }
@@ -1585,6 +1609,7 @@ function renderSchedules() {
     const li = el('li', 'sc ' + s.status + (s.id === scEditing?.id ? ' editing' : ''));
     const info = el('div', 'sc-info');
     info.append(el('b', '', s.key), el('span', '', ' ' + s.summary), el('small', '', tr('sched.line', s.state, when(s.at))));
+    if (s.status === 'pending') info.append(countdown(s.at, '', true));
     const st = el('span', 'badge ' + (s.status === 'done' ? 'ok' : s.status === 'failed' || s.status === 'missed' ? 'over' : ''), ({ pending: tr('sched.st.pending'), running: tr('sched.st.running'), done: tr('sched.st.done'), failed: tr('sched.st.failed'), missed: tr('sched.st.missed') })[s.status]);
     if (s.status === 'failed' && s.error) st.title = s.error;
     li.append(info, st);
@@ -1685,6 +1710,7 @@ function renderDSched() {
     const li = el('li', 'sc ' + s.status + (s.id === dsEditing ? ' editing' : ''));
     const info = el('div', 'sc-info');
     info.append(el('span', '', tr('sched.line', s.state, when(s.at))), el('small', s.status === 'failed' ? 'err' : '', ({ pending: tr('sched.st.pending'), running: tr('sched.st.running'), done: tr('sched.st.done'), failed: tr('sched.st.failed'), missed: tr('sched.st.missed') })[s.status] + (s.error ? ': ' + s.error : '')));
+    if (s.status === 'pending') info.append(countdown(s.at, '', true));
     li.append(info);
     const btn = (text, fn) => { const b = el('button', '', text); b.type = 'button'; b.onclick = fn; li.append(b); };
     if (s.status !== 'done' && s.status !== 'running') btn(tr('sched.edit'), () => openDSchedForm(s));

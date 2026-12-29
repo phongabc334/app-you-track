@@ -132,6 +132,7 @@
     const chips = el('div', 'b-chips');
     if (t.type) chip(t.type, /bug/i.test(t.type) ? 'bug' : 'type');
     chip(dueText(t, k), k);
+    if (!t.resolved && t.due != null) chips.append(countdown(deadline(t.due), 'b-chip'));
     if (col.states.length > 1 || col.fixed) chip(short(t.state, col.name)).dataset.tone = stateTone(t.state);
     const miss = Rules.missingKI(t).filter(n => n !== 'Hạn');
     if (miss.length) chip(tr('board.missing', miss.map(n => I18n.field(n)).join(', ')), 'soon');
