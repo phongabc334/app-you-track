@@ -186,6 +186,12 @@ body.compact form { gap:8px; padding:14px; }
 .dgrid .f.over .v { color:var(--red); }
 .dgrid .f.ok .v { color:var(--ok-tx); }
 .dgrid .f.state .v { display:inline-block; padding:0 10px; border-radius:10px; background:var(--sel); }
+/* Hạn lúc giao: khung vàng cam cho nổi bật; Assignee: chữ màu nhấn */
+.dgrid .f.given { margin:-4px -8px; padding:4px 8px; border-radius:6px; background:var(--amb-bg); border:1px solid var(--amb-bd); border-left:3px solid var(--amb); }
+.dgrid .f.given small { color:var(--amb-tx); }
+.dgrid .f.given .v { color:var(--amb-tx); }
+.dgrid .f.who .v { color:var(--pri); }
+[data-theme=dark] .dgrid .f.who .v, [data-theme=contrast] .dgrid .f.who .v { color:color-mix(in srgb, var(--pri) 55%, #fff); } /* nền tối: pha sáng cho dễ đọc */
 
 /* ---- Xem ảnh phóng to ---- */
 #lightbox { width:96vw; height:94vh; max-width:96vw; max-height:94vh; padding:0; border:0; background:#0b0f14; color:#e4e8ef; overflow:hidden; }

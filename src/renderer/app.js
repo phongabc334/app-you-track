@@ -381,7 +381,9 @@ function renderMeta(d) {
     const t = fieldText(f);
     if (t == null) continue;
     const isDue = /^hạn$|due/i.test(f.name) && typeof f.value === 'number';
-    const c = cell(I18n.field(f.name), t, isDue && !d.resolved && f.value < Date.now() ? 'over' : /^(trạng thái|state)$/i.test(f.name) ? 'state' : '');
+    const cls = isDue && !d.resolved && f.value < Date.now() ? 'over' : /^(trạng thái|state)$/i.test(f.name) ? 'state'
+      : /^hạn lúc giao$/i.test(f.name) ? 'given' : /^assignee$/i.test(f.name) ? 'who' : '';
+    const c = cell(I18n.field(f.name), t, cls);
     if (isDue && !d.resolved) c.append(countdown(deadline(f.value)));
     cells.push(c);
   }

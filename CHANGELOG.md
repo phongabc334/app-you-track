@@ -3,6 +3,9 @@
 Mỗi bản một mục `## <version>`. CI đưa mục này vào ghi chú Release, app hiện lại ở Cài đặt → Cập nhật.
 Thêm mục mới trước khi tăng version trong package.json.
 
+## 1.0.35
+- Chi tiết task: ô Hạn lúc giao có khung màu nổi bật, tên Assignee hiện bằng màu nhấn.
+
 ## 1.0.34
 - Đếm ngược thời gian còn lại (hoặc đã quá) trên Dashboard, danh sách task, chi tiết task và các mục hẹn giờ.
 
